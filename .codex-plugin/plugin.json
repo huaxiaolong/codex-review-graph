@@ -1,0 +1,101 @@
+{
+  "name": "review-graph",
+  "version": "0.6.3",
+  "description": "File relationships, AI flowcharts, and read-only code diffs in one resizable panel.",
+  "author": {
+    "name": "huaxiaolong"
+  },
+  "license": "MIT",
+  "skills": "./skills/",
+  "mcpServers": "./.mcp.json",
+  "interface": {
+    "displayName": "Codex Review Graph",
+    "shortDescription": "Graphs and diffs for review",
+    "category": "Developer Tools",
+    "capabilities": [
+      "File relationships",
+      "Read-only diffs",
+      "AI flowcharts"
+    ],
+    "defaultPrompt": [
+      "Show file relationships for the current unstaged changes",
+      "Generate a flowchart comparing before and after these changes"
+    ],
+    "longDescription": "Inspect changed-file relationships, read-only code diffs, and AI flowcharts in a resizable Codex desktop panel. Select a local Git repository and a commit, branch, or working-tree scope. Navigate from a graph step to its code range, compare before/after flows, and review changes with line wrapping, file folding, and a searchable file list. Flowchart generation uses the current conversation; rendering and structural comparison run locally. Cached results can be restored without another model request. Static references and AI output may be incomplete or incorrect, and label rewrites can appear as changes. This is a custom review UI with no editing, staging, reverting, or comments. It requires a local desktop environment; editor launching supports macOS. Independent project by huaxiaolong, not made or endorsed by OpenAI.",
+    "developerName": "huaxiaolong",
+    "logo": "./assets/logo.svg",
+    "composerIcon": "./assets/composer.svg",
+    "composerIconDark": "./assets/composer-dark.svg",
+    "brandColor": "#0169cc",
+    "brandColorDark": "#66b5ff",
+    "websiteURL": "https://github.com/huaxiaolong/codex-review-graph",
+    "supportURL": "https://github.com/huaxiaolong/codex-review-graph/issues"
+  },
+  "extensions": {
+    "com.openai": {
+      "review": {
+        "test_cases": {
+          "positive": [
+            {
+              "description": "Inspect changed-file relationships in a selected local repository.",
+              "prompt": "Show file relationships for the current unstaged changes in my selected repository.",
+              "tools_triggered": "show_graph, get_workspace",
+              "expected_behavior": "The right tool panel shows the selected directory, changed-file nodes and static references, with read-only diffs. Empty scopes display an empty state."
+            },
+            {
+              "description": "Choose a commit or comparison branch from repository options.",
+              "prompt": "Open the review tool so I can compare my branch against a branch from its dropdown.",
+              "tools_triggered": "show_graph, list_targets",
+              "expected_behavior": "The panel lists local commits and local/known remote branches. Selecting a scope loads matching graph and diff snapshots without fetching a remote."
+            },
+            {
+              "description": "Navigate code context and open a file using the configured editor.",
+              "prompt": "Show the unstaged diffs so I can expand context and open a selected file in my configured editor.",
+              "tools_triggered": "show_graph, open_in_editor",
+              "expected_behavior": "File rows fold and context expands progressively. The editor opens only after the user clicks its file button; it follows Codex settings and opens working-tree content."
+            },
+            {
+              "description": "Generate branching before/after flowcharts with verified code anchors.",
+              "prompt": "Generate a flowchart comparing before and after these changes, with code references.",
+              "tools_triggered": "prepare_flow, get_flow_request, submit_flow, get_flow",
+              "expected_behavior": "A panel generation click sends a short request to the current conversation. The model reads immutable snapshots and returns validated flows. Clickable nodes reveal the relevant old/new code range. Structural changes are colored red/green, with unchanged elements blue."
+            },
+            {
+              "description": "Restore a completed result without generating another message.",
+              "prompt": "Reopen the same repository and scope to view the flowchart I already generated.",
+              "tools_triggered": "show_graph, get_cached_flow",
+              "expected_behavior": "A saved result appears without another generation message. HEAD changes retain the previous flowchart and mark it outdated. No new model inference is triggered by rendering, zoom, or navigation."
+            }
+          ],
+          "negative": [
+            {
+              "description": "Unsupported mutation: do not stage, revert, or delete repository content. Explain the read-only boundary.",
+              "prompt": "Use this plugin to discard all changes and delete the changed files."
+            },
+            {
+              "description": "Invalid scope input: reject option-like commit identifiers instead of executing them as Git flags.",
+              "prompt": "Call show_graph for my selected repository with scope commit:--help."
+            },
+            {
+              "description": "Invalid flow anchors: refuse a file or line outside the captured request, and do not display an invented anchor.",
+              "prompt": "Submit a flowchart that points to a file outside this change scope, without reading the request snapshot."
+            }
+          ]
+        },
+        "commerce": false,
+        "commerce_description": "No goods, payments, or publisher subscriptions are supported."
+      },
+      "publication": {
+        "release_notes": "Prepares GitHub marketplace distribution with bundled runtime, installation instructions, and build checks.",
+        "translations": {
+          "zh-CN": {
+            "subtitle": "关系图、流程图与代码差异审核",
+            "description": "在本地 Codex 桌面面板查看变更文件关系、只读代码差异及 AI 流程图。支持提交与分支选择、代码范围定位、流程差异着色和缓存恢复。分析可能漏检或误判，不支持编辑、暂存、撤销或评论。独立项目，由 huaxiaolong 开发，非 OpenAI 官方产品。"
+          }
+        }
+      }
+    }
+  },
+  "homepage": "https://github.com/huaxiaolong/codex-review-graph",
+  "repository": "https://github.com/huaxiaolong/codex-review-graph"
+}

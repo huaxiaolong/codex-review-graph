@@ -1,0 +1,20 @@
+{
+  "name": "codex-review-graph",
+  "interface": {
+    "displayName": "Codex Review Graph"
+  },
+  "plugins": [
+    {
+      "name": "review-graph",
+      "source": {
+        "source": "local",
+        "path": "./"
+      },
+      "policy": {
+        "installation": "AVAILABLE",
+        "authentication": "ON_INSTALL"
+      },
+      "category": "Developer Tools"
+    }
+  ]
+}

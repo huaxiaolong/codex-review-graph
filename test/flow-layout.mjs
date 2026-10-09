@@ -1,0 +1,13 @@
+import assert from 'node:assert/strict';import{defaultFlowInstruction,flowRequestText}from'../src/flow-request.mjs';
+assert.match(defaultFlowInstruction('zh-CN'),/生成/);assert.match(defaultFlowInstruction('en-US'),/Generate/);assert.match(defaultFlowInstruction('ja'),/作成/);assert.notEqual(defaultFlowInstruction('fr'),defaultFlowInstruction('en'));
+const message=flowRequestText('自定义提示','id');assert.equal(message,'自定义提示\nflowRequest: id');assert.throws(()=>flowRequestText('','id'));assert.ok(flowRequestText(defaultFlowInstruction('zh'),'id').length<100);
+console.log('PASS localized defaults and short editable requests');
+const {fitFlowScale}=await import('../src/flow-layout.mjs');
+assert.equal(fitFlowScale({width:1000,height:500},{width:500,height:500}),.5);
+assert.equal(fitFlowScale({width:500,height:2000},{width:500,height:500}),.25);
+assert.equal(fitFlowScale({width:100,height:100},{width:500,height:500}),2);
+assert.equal(fitFlowScale({width:100,height:100},{width:0,height:500}),1);
+console.log('PASS flow fit uses both dimensions, allows enlargement and ignores hidden panes');
+assert.equal(fitFlowScale({width:400,height:400},{width:800,height:800}),2);
+assert.equal(fitFlowScale({width:800,height:400},{width:800,height:800}),1);
+console.log('PASS hiding a comparison side can increase fit zoom');

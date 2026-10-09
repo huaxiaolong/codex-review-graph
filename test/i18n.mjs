@@ -1,0 +1,14 @@
+import assert from 'node:assert/strict';
+import {t,setLocale,language,localizedResult} from '../src/i18n.mjs';
+import english from '../src/locales/en.json' with {type:'json'};
+assert.ok(Object.values(english).every(value=>typeof value==='string'&&value.length));
+setLocale('en-US');assert.equal(t('流程图 AI'),'Flowchart AI');assert.equal(t('查看差异 src/a.js'),'View diff src/a.js');
+assert.equal(t('项目：')+'sprout','Project: sprout');assert.equal(t(t('展开')+'文件差异 src/a.js'),'Expand file diff src/a.js');
+setLocale('zh-CN');assert.equal(t('流程图 AI'),'流程图 AI');assert.equal(language('fr-FR'),'en');
+const code='const label = "流程图";',flow={flows:[{title:'用户自己的文案'}]},result=localizedResult({content:[{type:'text',text:'读取失败'}],structuredContent:{scopeLabel:'未暂存变更',patches:{'x.js':{text:code,error:'文件差异过大，未显示。'}},document:flow}},'en');
+assert.equal(result.structuredContent.patches['x.js'].text,code);assert.equal(result.structuredContent.document,flow);assert.equal(result.content[0].text,'Read failed');
+console.log('PASS locale selection, English fallback, dynamic messages, complete catalog and preservation of code and AI content');
+assert.equal(t('Read failed','zh-CN'),'读取失败');
+const {callTool}=await import('../src/i18n.mjs');
+let sent;callTool({callServerTool(request){sent=request;}},{name:'prepare_flow',arguments:{locale:'fr-FR'}});assert.equal(sent.arguments.locale,'fr-FR');
+console.log('PASS localized server errors and explicit flowchart output language');

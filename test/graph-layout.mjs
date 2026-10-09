@@ -1,0 +1,18 @@
+import assert from 'node:assert/strict';
+import {layoutGraph} from '../src/graph-layout.mjs';
+const nodes=Array.from({length:4},(_,i)=>({id:'file'+i,component:'group'+i,degree:0}));
+const isolated=layoutGraph(nodes);
+assert.equal(isolated.width,272,'four separate components must occupy one column, not three');
+assert.equal(isolated.height,614);
+assert.deepEqual([...isolated.positions.values()].map(p=>p.x),[24,24,24,24]);
+const connected=layoutGraph(nodes.map(n=>({...n,component:'shared'})));
+assert.equal(connected.width,832);assert.equal(connected.height,262);
+assert.deepEqual(connected.positions.get('file3'),{x:24,y:164});
+const pair=layoutGraph(nodes.slice(0,2).map(n=>({...n,component:'pair'})));
+assert.equal(pair.width,552);
+assert.deepEqual(layoutGraph([]),{positions:new Map(),width:0,height:0});
+const sorted=layoutGraph([{id:'a',component:1,degree:1},{id:'b',component:1,degree:9}]);
+assert.equal(sorted.positions.get('b').x,24);assert.equal(sorted.positions.get('a').x,304);
+const many=layoutGraph(Array.from({length:100},(_,i)=>({id:'file'+i})));
+assert.equal(many.width,272);assert.equal(many.positions.size,100);
+console.log('PASS graph bounds: isolated/connected/mixed columns, empty graph, degree ordering and large file counts');

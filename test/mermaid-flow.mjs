@@ -1,0 +1,16 @@
+import assert from 'node:assert/strict';
+import {mermaidFlow} from '../src/mermaid-flow.mjs';
+const side={nodes:[{id:'end',label:'读取 "数据" <script> $$ %%{init}%%',path:'a.js'},{id:'a-b',kind:'decision',label:'是否成功？',path:'a.js'}],edges:[{from:'end',to:'a-b',label:'是 | 否'},{from:'a-b',to:'end'}]};
+const result=mermaidFlow(side);
+assert.equal(result.nodes.get('n0'),side.nodes[0]);
+assert.match(result.source,/n0\["/);assert.match(result.source,/n1\{"/);assert.match(result.source,/n0 -->\|"是 #124; 否"\| n1/);assert.match(result.source,/n1 --> n0/);
+assert.ok(!result.source.includes('<script>'));assert.ok(!result.source.includes('%%'));assert.ok(!result.source.includes('$$'));
+assert.throws(()=>mermaidFlow({...side,edges:[{from:'end',to:'missing'}]}));
+console.log('PASS Mermaid conversion, decisions, labelled branches, cycles, stable node mapping and syntax escaping');
+const punctuation='变化已确认，宝宝与请求仍一致且已有内容？';
+const unicode=mermaidFlow({nodes:[{id:'a',kind:'decision',label:punctuation}],edges:[]});
+assert.ok(unicode.source.includes(punctuation));assert.ok(!unicode.source.includes('#65292;'));assert.ok(!unicode.source.includes('#65311;'));
+console.log('PASS Chinese punctuation remains literal text');
+const colored=mermaidFlow(side,{nodes:new Set(['end']),edges:new Set([1])},{fill:'#d9f4e4',stroke:'#00a240',text:'#111111'}).source;
+assert.match(colored,/class n1 changed/);assert.match(colored,/linkStyle 0 stroke:#00a240/);assert.ok(!colored.includes('class n0 changed'));
+console.log('PASS Mermaid colors only changed nodes and edges');

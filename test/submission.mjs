@@ -1,0 +1,12 @@
+import assert from 'node:assert/strict';
+import {submissionFindings} from '../scripts/submission.mjs';
+import {readFile} from 'node:fs/promises';
+const manifest=JSON.parse(await readFile('.codex-plugin/plugin.json','utf8'));
+const mcp=JSON.parse(await readFile('.mcp.json','utf8'));
+const result=submissionFindings(manifest,mcp);
+assert.equal(result.errors.length,0);assert.ok(result.blockers.some(s=>s.includes('privacyPolicyURL')));assert.ok(result.blockers.some(s=>s.includes('stdio')));
+const bad=structuredClone(manifest);bad.interface.shortDescription='x'.repeat(31);bad.interface.websiteURL='http://example.com';
+assert.ok(submissionFindings(bad,mcp).errors.some(s=>s.includes('shortDescription')));assert.ok(submissionFindings(bad,mcp).errors.some(s=>s.includes('websiteURL')));
+const cases=manifest.extensions['com.openai'].review.test_cases;assert.equal(cases.positive.length,5);assert.equal(cases.negative.length,3);
+const missing=structuredClone(manifest);missing.extensions['com.openai'].review.test_cases.positive.pop();assert.ok(submissionFindings(missing,mcp).errors.some(s=>s.includes('positive')));
+console.log('PASS submission field limits, URL validation, exact case counts and explicit local-MCP blockers');
