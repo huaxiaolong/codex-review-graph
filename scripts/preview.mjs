@@ -33,8 +33,8 @@ await writeFile(join(root,'sample.rs'),'fn main() {\n    let value = 42;\n    pr
 await writeFile(join(root,'Dockerfile'),'FROM alpine:3.20\nRUN echo "review"\n');
 await writeFile(join(root,'sample.cpp'),'#include <iostream>\nint main() { return 0; }\n');
 const projectHome=await realpath(await mkdtemp(join(tmpdir(),'review-projects-preview-')));
-const projectChoices=[{label:'当前测试项目',path:root}];
-for(let i=1;i<=3;i++){const path=join(projectHome,`project-${i}`);await mkdir(path);projectChoices.push({label:`测试项目 ${i}`,path});}
+const projectChoices=[{label:'Demo repository',path:root}];
+for(let i=1;i<=3;i++){const path=join(projectHome,`project-${i}`);await mkdir(path);projectChoices.push({label:`Demo project ${i}`,path});}
 const graph = await buildGraph({ root, scope: 'uncommitted' });
 process.on('exit', () => (rmSync(root, { recursive: true, force: true }),rmSync(projectHome,{recursive:true,force:true})));
 process.on('SIGINT', () => process.exit(0));
@@ -84,7 +84,7 @@ const server = createServer(async (req, res) => {
   }
   else if(path==='/mock-flow'||path==='/mock-submit'){
     const document={summary:'模拟模型测试结果',flows:[{title:'标题显示流程',before:{nodes:[{id:'before',label:'读取旧标题',path:'App/Services/ReviewSample.swift',line:25},{id:'old-condition',kind:'decision',label:'变化已确认，宝宝与请求仍一致且已有内容？',path:'App/Services/ReviewSample.swift',line:41,endLine:43},{id:'old-yes',label:'分支一',path:'App/Services/ReviewSample.swift',line:42},{id:'removed',label:'旧处理方式',path:'App/Services/ReviewSample.swift',line:43}],edges:[{from:'before',to:'old-condition',label:''},{from:'old-condition',to:'old-yes',label:'是'},{from:'old-condition',to:'removed',label:'否'}]},after:{nodes:[{id:'after',label:'读取新标题',path:'App/Services/ReviewSample.swift',line:25},{id:'condition',kind:'decision',label:'变化已确认，宝宝与请求仍一致且已有内容？',path:'App/Services/ReviewSample.swift',line:41,endLine:43},{id:'yes',label:'分支一',path:'App/Services/ReviewSample.swift',line:42},{id:'no',label:'分支二',path:'App/Services/ReviewSample.swift',line:43}],edges:[{from:'after',to:'condition',label:''},{from:'condition',to:'yes',label:'是'},{from:'condition',to:'no',label:'否'}]}},{title:'新增流程示例',before:{nodes:[],edges:[]},after:{nodes:[{id:'value',label:'更新数值',path:'base.js',line:35}],edges:[]}}],risks:[]};
-    if(path==='/mock-submit'){let body='';for await(const part of req)body+=part;const entry=mockFlows.get(JSON.parse(body).requestId);if(entry){entry.document=document;const info=await repositoryHead(root);await flowCache.write({root,scope:entry.graph.scope,head:info.head,document,instruction:entry.instruction,prompt:entry.instruction+'\nflowRequest: '+entry.requestId,generatedAt:Date.now()});}}
+    if(path==='/mock-submit'){let body='';for await(const part of req)body+=part;const entry=mockFlows.get(JSON.parse(body).requestId);if(entry){if(!entry.locale?.startsWith('zh')){const labels={'标题显示流程':'Record update flow','读取旧标题':'Read stored record','变化已确认，宝宝与请求仍一致且已有内容？':'Remote change confirmed for the current record?','分支一':'Keep current content','旧处理方式':'Reload immediately','读取新标题':'Read updated record','分支二':'Show update prompt','新增流程示例':'New update flow','更新数值':'Update record value','是':'Yes','否':'No'};for(const flow of document.flows){flow.title=labels[flow.title]||flow.title;for(const side of [flow.before,flow.after]){for(const node of side.nodes)node.label=labels[node.label]||node.label;for(const edge of side.edges)edge.label=labels[edge.label]||edge.label;}}}entry.document=document;const info=await repositoryHead(root);await flowCache.write({root,scope:entry.graph.scope,head:info.head,document,instruction:entry.instruction,prompt:entry.instruction+'\nflowRequest: '+entry.requestId,generatedAt:Date.now()});}}
     res.setHeader('Content-Type','application/json');res.end(JSON.stringify(document));
   }
   else if (path === '/app') { res.setHeader('Content-Type', 'text/html; charset=utf-8'); res.end(await readFile('dist/app.html')); }

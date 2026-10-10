@@ -1,91 +1,98 @@
-# Codex Review Graph
+<p align="center">
+  <img src="assets/logo.svg" width="88" alt="Codex Review Graph logo">
+</p>
 
-[简体中文](README.zh-CN.md) · MIT · Version 0.6.3
+<h1 align="center">Codex Review Graph</h1>
 
-A Codex desktop plugin with file relationships, **Flowchart AI**, and a read-only diff in one resizable view. Open **Codex Review Graph** from the current conversation's right tools panel.
+<p align="center"><strong>See what changed. Understand how it connects.</strong></p>
 
-- Select a registered local project or enter a repository path. Browse unstaged, staged, uncommitted, committed, and branch changes.
-- Inspect static references between changed files and navigate to their diffs.
-- Use split/unified diffs, line wrapping, file folding, incremental context expansion, reviewed marks, and a searchable file tree.
-- Generate before/after flowcharts through the current conversation's model and reasoning settings. The prompt is short and editable; the model retrieves code snapshots through MCP.
-- Render with bundled Mermaid; zoom, structural diff, and code navigation run locally. Unchanged nodes/edges are blue; old changes are red; new changes are green.
-- Click a flow step to reveal and mark its code range near the center of the review pane. Open working-tree files with the editor configured in Codex.
+<p align="center">
+  <a href="README.zh-CN.md">简体中文</a> ·
+  <a href="#install">Install</a> ·
+  <a href="#get-started">Get started</a> ·
+  <a href="https://github.com/huaxiaolong/codex-review-graph/issues">Feedback</a> ·
+  <a href="LICENSE">MIT</a>
+</p>
 
-## Languages
+Review connected code changes in one Codex panel. Explore file relationships, compare before/after flowcharts, and jump from a diagram to the code behind it.
 
-The UI and plugin status messages support English and Simplified Chinese, following the host locale. Other UI locales fall back to English. The skill and marketplace metadata are written in English. Prompt defaults support eleven languages; generated flowchart text follows the request locale and is not translated by the UI. Translation strings live in `src/locales/en.json` with Chinese source keys.
+![File relationships alongside code diffs and the file list](assets/screenshots/relationships.png)
 
-## Install from GitHub
+*Plugin preview with a sample repository. No private source code is shown.*
 
-The first verified target is Codex desktop on macOS. Git and Node.js 22.12+ must be available to the non-interactive MCP process. Windows is not supported by the current `/bin/sh` launcher.
+## Install
+
+For **Codex desktop on macOS**. Requires Git and Node.js 22.12+ available to Codex. The plugin is prebuilt; you do not need npm or a separate server.
+
+Run these in your terminal:
 
 ```sh
 codex plugin marketplace add huaxiaolong/codex-review-graph
 codex plugin add review-graph@codex-review-graph
 ```
 
-The repository includes `dist/server.mjs`; users do not need to run npm or build the plugin. Restart Codex, open the current conversation’s right tools panel, and select Codex Review Graph.
+Fully quit and reopen Codex. In your conversation's **right tools panel**, open **Codex Review Graph**.
 
-To update:
+## Get started
+
+1. **Choose a project.** Use the project picker or enter a Git repository path.
+2. **Choose what to review.** Select unstaged, staged, uncommitted, a commit, or a comparison branch.
+3. **Follow the files.** Click a relationship node to view that file's diff. Drag the divider to give the graph or code more room.
+4. **Explore the flow.** Open **Flowchart AI** and click **Generate flowchart**. Switch between flows with the dropdown, then click a step to see its code.
+
+You can edit the generation prompt under **Sent message and raw response**. For example: “Show the error-handling paths before and after these changes.”
+
+## Follow the files
+
+See references between the changed files and move directly into their diffs. The file list helps you navigate larger changes. Switch between split and unified diffs, wrap long lines, fold files, and reveal unchanged code a few lines at a time.
+
+The arrows point from the referencing file to the referenced file. Relationships cover the selected change set; they are not a complete call graph of the repository.
+
+## Compare the flow
+
+Flowchart AI turns the selected changes into branching before/after diagrams. It uses the **model and reasoning settings of your current conversation**.
+
+![Before and after flowcharts with red, green and blue changes](assets/screenshots/flowchart-diff.png)
+
+*Plugin preview with sample code and a simulated flowchart result, illustrating the comparison UI.*
+
+- **Blue:** unchanged steps and connections.
+- **Red, before:** removed or modified steps and connections.
+- **Green, after:** added or modified steps and connections.
+
+Focus on one flow with the dropdown, hide the before chart, or hide code review to give the diagrams the whole panel. Zoom in or fit the visible chart to the view. Clicking a step brings its code range into view and marks it beside the line numbers.
+
+## Local work, AI when you ask
+
+File relationships, diffs, diagram rendering, zoom, and flow comparison run locally. These actions do not call the model.
+
+**Generate** and **Regenerate** send a request to your current Codex conversation and make code context available to its model. Your conversation provider's usage and data settings apply. Completed flowcharts are cached on your computer, so reopening a saved result does not generate another message.
+
+The interface supports **English and Simplified Chinese**, following the host language. Generated chart text follows the request language; you can also specify a language in the prompt.
+
+## Update
 
 ```sh
 codex plugin marketplace upgrade codex-review-graph
 codex plugin add review-graph@codex-review-graph
 ```
 
-Restart Codex and reopen the plugin tab. The old development install uses `review-graph@review-graph-local`, a separate marketplace identity; remove it through the plugin UI if you no longer need it.
+Restart Codex and reopen the tool tab after updating.
 
-## Develop locally
+## Questions
 
-Requires Node.js 22.12 or newer and the Codex desktop plugin runtime.
+**Where is the entry?** In the current conversation's right tools panel. If it is missing after installation, fully restart Codex and try a new conversation.
 
-```sh
-npm ci
-npm run build
-codex plugin marketplace add /absolute/path/to/codex-review-graph --json
-codex plugin add review-graph@codex-review-graph --json
-```
+**Can it change my files?** Review is read-only. It does not edit, stage, revert, or comment. The editor button opens the working-tree file with the editor configured in Codex.
 
-After upgrading, fully restart Codex and reopen the tool tab. The project menu shows the UI version.
+**Is the analysis exact?** Static references can miss or misidentify connections. AI flowcharts need verification against the code. Flow diff compares structure and labels, so a label rewrite can appear as a change.
 
-## Skill and MCP tools
+**Does it work on Windows?** Not yet. macOS is the first verified platform.
 
-One skill: [`review-graph`](skills/review-graph/SKILL.md).
+Found a problem or have an idea? [Open an issue](https://github.com/huaxiaolong/codex-review-graph/issues). Please remove private code and local paths from screenshots and logs.
 
-One MCP server: `review-graph`, exposing nine tools:
+## Contribute
 
-| Tool | Available to | Purpose |
-|---|---|---|
-| `show_graph` | Model and app | Open setup or build a Git relationship/diff snapshot |
-| `get_workspace` | App | List local projects and the current default directory |
-| `list_targets` | App | List commits or local/remote branch references |
-| `open_in_editor` | App | Open a repository file with the configured editor |
-| `prepare_flow` | App | Capture a snapshot and create a flowchart request |
-| `get_flow_request` | Model and app | Retrieve request metadata or a file's immutable diff |
-| `submit_flow` | Model and app | Validate and return the flowchart result |
-| `get_flow` | App | Poll the result of a pending request |
-| `get_cached_flow` | App | Restore the last completed flowchart for a repository/scope |
+See the [development guide](docs/DEVELOPMENT.md) for local setup, architecture, tools, and distribution checks.
 
-Flow tools were renamed in 0.6.0; saved flowchart documents remain compatible.
-
-## Cache and limits
-
-Completed results are stored in `$CODEX_HOME/storages/review-graph-flows` (default `~/.codex/storages/review-graph-flows`), one result per repository/scope, up to twenty files. Directory/file modes are 0700/0600. HEAD changes mark a result outdated; conversation digests are unavailable through the public bridge. Pending requests last thirty minutes, at most eight, and do not survive process restarts. Cache write failures do not prevent result display.
-
-Static relationships and flow diffs are heuristics. This is a custom UI, not native Codex review components. It does not edit, stage, revert, or comment. Editor launching currently supports macOS. Code highlighting uses Prism and Linguist metadata. Large diffs and source scans have bounded sizes; see visible warnings. No remote Git fetch is performed.
-
-## Development
-
-```sh
-npm run build
-npm test
-npm run preview
-```
-
-The localhost preview at `http://127.0.0.1:4318` uses disposable repositories and explicitly simulated model results. It does not prove native desktop integration. The distributable server embeds the UI and Mermaid and needs no runtime CDN. Dependencies retain their bundled licenses/notices.
-
-Public directory preparation: see [submission readiness](docs/SUBMISSION.md). A draft ZIP is not a publishable or approved package.
-
-## GitHub distribution
-
-Run `npm run build`, the affected tests, and `npm run package:github` before releasing. Commit the marketplace manifest, plugin metadata, `.mcp.json`, `dist/server.mjs`, skills, assets, source, tests, documentation, lockfile, and licenses. Keep node_modules, caches, local screenshots, environment files, and generated ZIPs out of Git. CI rebuilds the embedded server and fails if the checked-in runtime differs from source. `package:github` does not require official directory URLs, a hosted MCP server, or a review video. `submission:check` and `package:release` are separate public-directory checks.
+An independent project by **huaxiaolong**, not made or endorsed by OpenAI. Licensed under [MIT](LICENSE); dependency notices are in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

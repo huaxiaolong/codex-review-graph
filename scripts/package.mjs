@@ -5,7 +5,7 @@ import {execFileSync} from 'node:child_process';
 import {inspectSubmission} from './submission.mjs';
 const draft=process.argv.includes('--draft'),github=process.argv.includes('--github'),report=await inspectSubmission();
 if(report.errors.length||(!draft&&!github&&report.blockers.length)){console.error(JSON.stringify(report,null,2));process.exit(1);}
-const files=[...(github?['.agents/plugins/marketplace.json']:[]),'.codex-plugin/plugin.json','.mcp.json','dist/server.mjs','skills/review-graph/SKILL.md','assets/logo.svg','assets/composer.svg','assets/composer-dark.svg','LICENSE','THIRD_PARTY_NOTICES.md','README.md','README.zh-CN.md','docs/PRIVACY.md','docs/TERMS.md','docs/SUPPORT.md'];
+const files=[...(github?['.agents/plugins/marketplace.json']:[]),'.codex-plugin/plugin.json','.mcp.json','dist/server.mjs','skills/review-graph/SKILL.md','assets/logo.svg','assets/composer.svg','assets/composer-dark.svg','LICENSE','THIRD_PARTY_NOTICES.md','README.md','README.zh-CN.md','docs/DEVELOPMENT.md','assets/screenshots/relationships.png','assets/screenshots/flowchart-diff.png','docs/PRIVACY.md','docs/TERMS.md','docs/SUPPORT.md'];
 const temporary=await mkdtemp(join(tmpdir(),'review-graph-package-'));
 try{
   for(const file of files){await mkdir(join(temporary,file,'..'),{recursive:true});await copyFile(resolve(file),join(temporary,file));}
