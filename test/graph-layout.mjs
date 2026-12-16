@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {layoutGraph} from '../src/graph-layout.mjs';
+import {layoutGraph,graphMetrics,connectorPath} from '../src/graph-layout.mjs';
 const nodes=Array.from({length:4},(_,i)=>({id:'file'+i,component:'group'+i,degree:0}));
 const isolated=layoutGraph(nodes);
 assert.equal(isolated.width,272,'four separate components must occupy one column, not three');
@@ -16,3 +16,23 @@ assert.equal(sorted.positions.get('b').x,24);assert.equal(sorted.positions.get('
 const many=layoutGraph(Array.from({length:100},(_,i)=>({id:'file'+i})));
 assert.equal(many.width,272);assert.equal(many.positions.size,100);
 console.log('PASS graph bounds: isolated/connected/mixed columns, empty graph, degree ordering and large file counts');
+
+const group=nodes.map(node=>({...node,component:'group'}));
+const compact=layoutGraph(group,360);
+assert.equal(compact.width,304);
+assert.deepEqual([...compact.positions.values()].map(p=>p.y),[24,120,216,312]);
+assert.ok([...compact.positions.values()].every(p=>p.x===40));
+const medium=layoutGraph(group,600);
+assert.equal(medium.width,552);
+assert.deepEqual(medium.positions.get('file2'),{x:24,y:164});
+assert.deepEqual(layoutGraph(group,832),connected);
+console.log('PASS pane layout wraps nodes with room for connectors');
+const narrow=graphMetrics(210);
+assert.ok(layoutGraph(group,210).width<=210);
+assert.equal(narrow.columns,1);
+const top={x:40,y:24}, bottom={x:40,y:120};
+assert.match(connectorPath(top,bottom,graphMetrics(360)),/^M152,98 V120$/);
+assert.match(connectorPath(bottom,top,graphMetrics(360)),/^M152,120 V98$/);
+assert.match(connectorPath(top,{x:40,y:312},graphMetrics(360)),/^M264,61 Q/);
+assert.match(connectorPath(top,{x:600,y:24},graphMetrics(900)),/V/);
+console.log('PASS narrow node sizing, forward and reverse arrows and long connectors');

@@ -1,0 +1,199 @@
+/* The host can set its own theme independently of macOS. */
+:root {
+  color-scheme: light dark;
+  --ink: #1c293d;
+  --surface: #fff;
+  --bg: light-dark(#f5f8fc,#131b27);
+  --muted: light-dark(#596a81,#a6b7cd);
+  --line: light-dark(#dce4ef,#303e51);
+  --wire: light-dark(#8299b6,#8da4bd);
+  --blue: light-dark(#0964ca,#80bcff);
+  --blue-bg: light-dark(#e6f1ff,#193552);
+  --amber: light-dark(#985b05,#f1bf77);
+  --amber-bg: light-dark(#fff3d9,#46331f);
+  --plus: light-dark(#097344,#6bdda7);
+  --minus: light-dark(#b52c40,#ff949f);
+  --added: light-dark(#e0f7eb,#13352e);
+  --removed: light-dark(#ffe9eb,#41242e);
+  --mono: 'SF Mono', ui-monospace, Menlo, monospace;
+  --dots: radial-gradient(circle, var(--line) 1px, transparent 1.1px);
+}
+:root[data-theme=dark] { --ink:#e4ecf7; --surface:#192331 }
+@media (prefers-color-scheme:dark) {
+  :root:not([data-theme=light]) { --ink:#e4ecf7; --surface:#192331 }
+}
+button:focus-visible, input:focus-visible, summary:focus-visible {
+  outline:2px solid var(--blue);
+  outline-offset:-2px;
+}
+header { padding:10px 14px }
+.brand, .progress { display:flex; align-items:center; gap:9px; white-space:nowrap }
+.brand { font:700 15px -apple-system,system-ui,sans-serif; letter-spacing:-.45px; margin-right:10px }
+.brand svg { position:static; width:28px; height:28px }
+.brand path { stroke:white; stroke-width:12; opacity:1 }
+.pill, .flow-controls>#flow-document-trigger { border-radius:8px; padding:6px 10px; border-color:var(--line) }
+#repo-trigger { font-weight:600; max-width:240px }
+.chevron { color:var(--muted) }
+.picker-bar { gap:8px }
+.progress { color:var(--muted); font-size:12px; margin-right:10px; font-variant-numeric:tabular-nums }
+progress { width:68px; height:5px; border:0; border-radius:8px; overflow:hidden; accent-color:var(--blue) }
+progress::-webkit-progress-bar { background:var(--line) }
+progress::-webkit-progress-value { background:var(--blue) }
+.controls { border:0; border-radius:0; gap:3px; padding:0 }
+.toolbar-icon { border-radius:7px; width:30px; height:30px; background:transparent }
+.controls #refresh, .controls #view-toggle { margin-right:7px; position:relative }
+.controls #refresh::after,.controls #view-toggle::after {
+  content:''; position:absolute; right:-6px; height:16px; width:1px; background:var(--line)
+}
+.menu-item[aria-checked=true],.menu-item[aria-checked=true] .check { color:var(--blue) }
+#apply-root { background:#0964ca; color:white }
+#add-count,.stat-add,.file-body.split .add .line-number { color:var(--plus) }
+#remove-count,.stat-remove,.file-body:not(.snapshot).split .remove .line-number { color:var(--minus) }
+#add-count,#remove-count,.file-stats { font:500 12px var(--mono); gap:6px }
+
+/* Keep the reference map readable as the tools panel resizes. */
+.graph-pane { container:graph / inline-size; background:var(--bg) }
+.feature-tabs { padding:0 12px; background:var(--surface); gap:12px }
+.feature-tabs button {
+  flex:0 1 auto; padding:0 5px; height:44px; font-weight:550;
+  border-bottom:2px solid transparent; border-radius:0; white-space:nowrap
+}
+.feature-tabs button:hover { color:var(--blue) }
+.feature-tabs [aria-selected=true] { background:transparent; color:var(--blue); border-color:var(--blue) }
+#relationship-view .legend {
+  order:1; border-top:1px solid var(--line); padding:7px 12px;
+  font:11px -apple-system,system-ui,sans-serif; background:var(--surface)
+}
+#relationship-view #graph-summary { display:block; overflow:hidden; text-overflow:ellipsis }
+.graph-controls { margin-left:auto }
+.graph-controls .toolbar-icon { width:26px; height:26px }
+.graph-controls #scale { display:block; min-width:35px; font-size:11px }
+#viewport,.flow-canvas { background:var(--dots) center top / 16px 16px var(--bg) }
+#graph-size,.flow-size { margin-inline:auto }
+#canvas path[data-from] { opacity:1; stroke:var(--wire); stroke-width:1.6 }
+#canvas path.active { stroke:var(--blue); stroke-width:2.2 }
+#canvas .node {
+  position:absolute; display:grid; grid-template-columns:30px minmax(0,1fr);
+  grid-template-rows:1fr 1fr; gap:4px 10px; text-align:left;
+  width:var(--node-width); height:74px; padding:12px; border:1px solid var(--wire); border-radius:12px;
+  box-shadow:0 2px 4px #1225440a,0 5px 14px #12254406
+}
+.node strong,.node small { overflow:hidden; white-space:nowrap; text-overflow:ellipsis }
+.node strong { align-self:end; font:600 13px var(--mono); letter-spacing:-.25px }
+.node small { color:var(--muted); font-size:12px }
+.change-kind {
+  grid-row:1/3; align-self:center; display:grid; place-items:center;
+  height:30px; border-radius:8px; background:var(--blue-bg); color:var(--blue);
+  font:600 14px var(--mono)
+}
+.change-kind[data-kind=A] { color:var(--plus); background:var(--added) }
+.change-kind[data-kind=D] { color:var(--minus); background:var(--removed) }
+#canvas .isolated { border-color:var(--line) }
+#canvas .node:hover { border-color:var(--blue) }
+#canvas .node[aria-current=true] {
+  border-color:var(--blue); box-shadow:0 0 0 1px var(--blue),0 0 0 5px color-mix(in srgb,var(--blue) 10%,transparent)
+}
+#canvas .node[aria-current=true] strong { color:var(--blue) }
+#canvas .node:focus-visible { outline-offset:6px }
+#pane-divider { background:linear-gradient(to right,var(--bg) 50%,var(--surface) 50%) }
+#pane-divider::before {
+  content:''; position:absolute; left:3px; top:48%; width:3px; height:32px;
+  background:var(--wire); border-radius:2px; z-index:1
+}
+#pane-divider:hover::before { background:var(--blue) }
+.empty,.review-empty { text-align:center; line-height:1.7; padding:36px 12px }
+footer { padding:6px 14px; background:var(--bg); max-height:25vh; overflow:auto }
+footer p { font-size:11px }
+
+/* Selection follows a file across the map, diff and tree. */
+.diff-pane { container:diff / inline-size }
+.file-header { min-height:44px; padding:0 6px }
+.file-toggle .file-chevron { opacity:1 }
+.file-toggle .file-title { font-weight:600 }
+.file-parent { font-weight:400 }
+.current>.file-header { box-shadow:inset 3px 0 var(--blue); background:var(--blue-bg) }
+.current>.file-header .file-title { color:var(--blue) }
+.file-controls .review-icon { width:26px; height:28px }
+.file-controls .review-icon svg { width:15px; height:15px }
+.file-controls [aria-pressed=true] { color:var(--plus); background:var(--added) }
+.file-body { margin:0 0 12px; font:12px/1.85 var(--mono); border-radius:0 }
+.line-number { font-size:11px; background:color-mix(in srgb,var(--muted) 5%,transparent) }
+.add { background:var(--added) }
+.remove { background:var(--removed) }
+.add .line-number,.remove .line-number { background:color-mix(in srgb,currentColor 9%,transparent) }
+.context-gap { background:var(--bg); margin:0; padding:7px 12px; border-radius:0 }
+#file-sidebar { background:var(--bg); padding:0 10px 10px }
+#file-sidebar h2 {
+  font-size:12px; font-weight:600; min-height:44px; margin:0; display:flex; align-items:center; gap:8px
+}
+#file-count { color:var(--muted); font:11px var(--mono) }
+#file-filter { border-color:var(--line); padding:8px 10px }
+.file-directory summary,.file-entry { padding:8px 6px; min-height:32px }
+.file-directory summary span { overflow:hidden; text-overflow:ellipsis }
+.directory-children { margin-left:12px; padding-left:4px; border-left:1px solid var(--line) }
+.file-entry[aria-current=true] { color:var(--blue); background:var(--blue-bg); font-weight:600 }
+.file-entry .file-stats { font-size:11px; gap:4px }
+.flow-panel { padding:0; gap:0 }
+.flow-toolbar { background:var(--surface); padding:9px 12px; border-bottom:1px solid var(--line); flex-wrap:wrap }
+.flow-toolbar .flow-generate { background:#0964ca; border-radius:8px }
+.flow-toolbar .flow-generate:hover { background:#0855ac }
+.flow-side h3 { text-align:center; color:var(--ink); font-size:13px; line-height:16px; padding:6px 8px; background:transparent }
+.flow-diagram rect { rx:8px }
+.flow-debug { border-top:1px solid var(--line); padding:12px; background:var(--surface); color:var(--muted) }
+.flow-debug summary { cursor:pointer; font-size:12px }
+.flow-panel p { padding:0 12px }
+.flow-error { color:var(--minus) }
+@container graph (width < 300px) {
+  .feature-tabs { gap:2px; padding:0 4px; overflow:auto }
+  .feature-tabs button { font-size:11px }
+  #relationship-view #graph-summary { display:none }
+  .graph-controls { margin:auto }
+  .flow-toolbar { padding:8px }
+  .flow-actions { flex-wrap:wrap; max-width:100% }
+}
+@container graph (width < 218px) {
+  .feature-tabs { flex-direction:column; gap:0 }
+  .feature-tabs button { height:31px; white-space:normal }
+}
+@container diff (width < 340px) {
+  .file-header { flex-wrap:wrap; padding:0 3px }
+  .file-toggle { flex-basis:100%; height:30px }
+  .file-controls { margin-left:auto }
+  .file-body { font-size:11px }
+}
+@media (max-width:1050px) {
+  .progress progress { display:none }
+  .brand { font-size:0; gap:0; margin-right:0 }
+  #repo-trigger { max-width:155px }
+}
+@media (max-width:830px) {
+  header { padding:6px 8px }
+  .brand,.progress { display:none }
+  .controls { gap:1px }
+  .controls .toolbar-icon { width:26px }
+  .picker-bar { overflow:auto }
+}
+@media (max-width:580px) {
+  #load { flex-wrap:wrap; gap:4px 8px }
+  #repo-trigger { max-width:36% }
+  .picker-bar { flex-basis:55% }
+  .controls { margin-left:auto }
+  .progress { display:flex; margin:0 }
+  #loading-indicator:not([hidden])+.progress { display:none }
+  .controls .toolbar-icon { width:28px }
+}
+
+@container graph (width < 270px) {
+  #canvas .node { padding:9px; grid-template-columns:19px minmax(0,1fr); column-gap:5px }
+  .change-kind { height:22px; font-size:11px }
+  .node strong { font-size:12px }
+  .node small { font-size:11px }
+}
+
+.flow-diagram g.node > :is(rect,polygon,path) { filter:none !important }
+.flow-diagram g.node:hover > :is(rect,polygon,path) { stroke-width:2.5px !important }
+.flow-diagram marker path { fill:var(--blue); stroke:none }
+@supports (fill:context-stroke) {
+  .flow-diagram marker path { fill:context-stroke !important }
+}
+.flow-diagram .edgeLabel text { paint-order:stroke; stroke:var(--bg); stroke-width:5px; stroke-linejoin:round }

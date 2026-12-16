@@ -1,6 +1,6 @@
 import {t,setLocale,getLocale,localizeDOM,callTool} from './i18n.mjs';
 import {createFlowView} from './flow-view.jsx';
-import {layoutGraph} from './graph-layout.mjs';
+import {layoutGraph,graphMetrics,connectorPath} from './graph-layout.mjs';
 import { App } from '@modelcontextprotocol/ext-apps';
 import { parsePatch } from './navigation.mjs';
 import { createReview } from './review.mjs';
@@ -97,7 +97,7 @@ function showReview(visible){
 }
 $('review-toggle').onclick=()=>showReview(!reviewVisible);showReview(true);
 const flowView=createFlowView({app,onSnapshot:render,onSelect:(path,side,line,endLine)=>{showReview(true);review.selectAnchor(path,side,line,endLine);}});
-$('relationship-tab').onclick=()=>{ $('relationship-view').hidden=false;$('flow-document').hidden=true;$('relationship-tab').setAttribute('aria-selected','true');$('flow-tab').setAttribute('aria-selected','false');fitGraph();};
+$('relationship-tab').onclick=()=>{ $('relationship-view').hidden=false;$('flow-document').hidden=true;$('relationship-tab').setAttribute('aria-selected','true');$('flow-tab').setAttribute('aria-selected','false');if(graph?.nodes.length)drawGraph();};
 $('flow-tab').onclick=()=>{ $('relationship-view').hidden=true;$('flow-document').hidden=false;$('relationship-tab').setAttribute('aria-selected','false');$('flow-tab').setAttribute('aria-selected','true');flowView.refresh();};
 function svg(tag, attrs) {
   const element = document.createElementNS(svgNS, tag);
@@ -114,7 +114,7 @@ function scale(value, minimum=.25) {
 }
 function syncProjects() {
   const root=$('root').value.trim(),selected=workspaceProjects.find(project=>project.path===root);
-  $('project-name').textContent=selected?t('项目：')+selected.label:root?t('项目：')+root.split('/').filter(Boolean).at(-1):t('选择项目');
+  $('project-name').textContent=selected?selected.label:root?root.split('/').filter(Boolean).at(-1):t('选择项目');
   $('repo-trigger').title=selected?.path||t('手动输入其他目录');
   renderProjects();
 }
@@ -166,55 +166,82 @@ function render(value) {
   const selectedRef = graph.scope.includes(':') ? graph.scope.slice(graph.scope.indexOf(':') + 1) : '';
   if (selectedRef && targetRoot === graph.root && targetKind === $('range').value) $('ref').value = selectedRef;
   else loadTargets(false, selectedRef);
+  $('canvas').replaceChildren();
   review.setGraph(graph);
   flowView.setGraph(graph);
   syncPicker();
   $('warnings').textContent = graph.warnings.join(' ');
-  $('canvas').replaceChildren(); $('status').textContent = ''; 
-  $('details').textContent = t('点击文件，在右侧查看差异。');
+  $('status').textContent = '';
   if (!graph.nodes.length) {
+    $('details').textContent = '';
     const empty = document.createElement('div'); empty.className = 'empty';
     empty.textContent = t('这个范围没有变更文件。'); $('canvas').append(empty);
     width = $('viewport').clientWidth; height = 240; scale(1); return;
   }
-  const layout=layoutGraph(graph.nodes),positions=layout.positions;
+  if (graph.edges.length > 600) $('warnings').textContent += t(` 仅绘制前 600 条引用，共 ${graph.edges.length} 条。`);
+  drawGraph();
+  $('diff').scrollTop=0;
+}
+function drawGraph() {
+  const metrics=graphMetrics($('viewport').clientWidth);
+  $('canvas').style.setProperty('--node-width',metrics.nodeWidth+'px');
+  const layout=layoutGraph(graph.nodes,$('viewport').clientWidth),positions=layout.positions;
+  $('canvas').replaceChildren();
   width=layout.width;height=layout.height;
   const lines = svg('svg', { width, height, 'aria-hidden': 'true' });
   const defs = svg('defs', {}), marker = svg('marker', { id: 'arrow', viewBox: '0 0 10 10', refX: 9, refY: 5, markerWidth: 7, markerHeight: 7, orient: 'auto-start-reverse' });
-  marker.append(svg('path', { d: 'M 0 0 L 10 5 L 0 10 z', style: 'fill:var(--muted);stroke:none' }));
-  defs.append(marker); lines.append(defs);
+  for (const [id,fill] of [['arrow','var(--wire)'],['active-arrow','var(--blue)']]) {
+    const head=marker.cloneNode();
+    head.id=id;
+    head.append(svg('path',{d:'M0 0 L10 5 L0 10 Z',style:`fill:${fill};stroke:none;opacity:1`}));
+    defs.append(head);
+  }
+  lines.append(defs);
   const degree = new Set(graph.edges.flatMap(e => [e.from, e.to]));
   const visible = graph.edges.slice(0, 600);
   for (const edge of visible) {
     const a = positions.get(edge.from), b = positions.get(edge.to);
     if (!a || !b) continue;
-    const forward = b.x > a.x;
-    const x1 = a.x + (forward ? 224 : 0), x2 = b.x + (forward ? 0 : 224);
-    const y1 = a.y + 37, y2 = b.y + 37, bend = forward ? 40 : -40;
-    lines.append(svg('path', { d: `M${x1},${y1} C${x1 + bend},${y1} ${x2 - bend},${y2} ${x2},${y2}`, 'marker-end': 'url(#arrow)' }));
+    const d=connectorPath(a,b,metrics);
+    lines.append(svg('path',{d,'data-from':edge.from,'data-to':edge.to,'marker-end':'url(#arrow)'}));
   }
   $('canvas').append(lines);
-  if (visible.length < graph.edges.length) $('warnings').textContent += t(` 仅绘制前 600 条引用，共 ${graph.edges.length} 条。`);
   for (const node of graph.nodes) {
     const button = document.createElement('button'); const pos = positions.get(node.id);
     button.className = `node${degree.has(node.id) ? '' : ' isolated'}`;
     button.style.left = `${pos.x}px`; button.style.top = `${pos.y}px`;
     button.dataset.path = node.id; button.setAttribute('aria-label', t(`查看差异 ${node.id}`));
-    const name = document.createElement('strong'); name.textContent = node.id;
+    const name = document.createElement('strong'); name.textContent = node.label || node.id;
+    const badge=document.createElement('span');
+    badge.className='change-kind'; badge.textContent=node.status; badge.dataset.kind=node.status;
     const note = document.createElement('small');
     const analysis = { deleted: t('已删除'), unsupported: t('未解析此类型'), unreadable: t('未读取'), indexed: degree.has(node.id) ? t('检出引用') : t('未检出引用') };
-    note.textContent = `${node.status} · ${analysis[node.analysis]}`;
-    button.append(name, note); button.onclick = () => openReview(node.id); $('canvas').append(button);
+    note.textContent = node.dir || analysis[node.analysis];
+    button.title = node.id+' · '+analysis[node.analysis];
+    button.append(badge,name,note);
+    button.onclick = () => openReview(node.id);
+    $('canvas').append(button);
   }
-  for(const button of $('canvas').querySelectorAll('.node'))height=Math.max(height,positions.get(button.dataset.path).y+button.offsetHeight+24);
+  highlightGraph($('diff-title').textContent);
   fitGraph();
-  openReview(graph.nodes[0].id);
+}
+function highlightGraph(path) {
+  for (const button of $('canvas').querySelectorAll('.node')) {
+    button.setAttribute('aria-current',String(button.dataset.path===path));
+  }
+  for (const edge of $('canvas').querySelectorAll('path[data-from]')) {
+    const active=edge.dataset.from===path||edge.dataset.to===path;
+    edge.classList.toggle('active',active);
+    edge.setAttribute('marker-end',active?'url(#active-arrow)':'url(#arrow)');
+  }
 }
 function selectGraphFile(path) {
-  for (const button of document.querySelectorAll('.node')) button.classList.toggle('selected', button.dataset.path === path);
+  highlightGraph(path);
+  const active=$('canvas').querySelector('[aria-current=true]');
+  if (active && !$('relationship-view').hidden) active.scrollIntoView({block:'nearest',inline:'nearest'});
   $('details').textContent = path ? t(`${path} · 变更文件内：引用 ${graph.edges.filter(e => e.from === path).length} 个文件 · 被 ${graph.edges.filter(e => e.to === path).length} 个文件引用`) : t('没有可显示的文件。');
 }
-function openReview(path) { review.select(path); }
+function openReview(path) { if (!reviewVisible) showReview(true); review.select(path); }
 async function loadTargets(append = false, selected = '') {
   const request = ++targetRequest;
   if (!append) { ++graphRequest; setLoading('graph'); }
@@ -294,8 +321,11 @@ $('fit').onclick=fitGraph;
 let lastGraphWidth=0;
 new ResizeObserver(([entry])=>{
   if(entry.contentRect.width===lastGraphWidth)return;
+  const before=graphMetrics(lastGraphWidth), after=graphMetrics(entry.contentRect.width);
+  const changed=before.columns!==after.columns || before.nodeWidth!==after.nodeWidth;
   lastGraphWidth=entry.contentRect.width;
-  fitGraph();
+  if (changed && graph?.nodes.length && !$('relationship-view').hidden) drawGraph();
+  else fitGraph();
 }).observe($('graph-pane'));
 app.ontoolinput = params => {
   if(!$('root').value&&typeof params.arguments?.root==='string')$('root').value=params.arguments.root;

@@ -169,12 +169,22 @@ export function createReview({onSelect,onStatus,onOpenEditor}) {
   function renderDiff() {
     const container=$('diff'); const scrollTop=container.scrollTop; container.replaceChildren(); cards.clear();
     const nodes=visibleNodes();
+    $('file-count').textContent=nodes.length;
+    const progress=$('review-progress');
+    progress.parentElement.hidden=!nodes.length;
+    progress.max=nodes.length||1;
+    progress.value=reviewed.size;
+    const label=t(`已审阅 ${reviewed.size}/${nodes.length}`);
+    progress.setAttribute('aria-label',label);
+    $('review-count').textContent=label;
+    $('graph-summary').textContent=t(`${nodes.length} 个文件 · ${graph?.edges.length||0} 条引用`);
     $('review-banner').hidden=!large||!nodes.length;
     $('review-banner-label').textContent=t(`此差异较大，每次显示一个文件 · ${Math.max(0,nodes.findIndex(n=>n.id===selected))+1}/${nodes.length}`);
     const index=nodes.findIndex(node=>node.id===selected);
     $('previous-file').disabled=index<=0; $('next-file').disabled=index<0||index>=nodes.length-1;
     for (const node of large ? nodes.filter(node=>node.id===selected) : nodes) {
       const path=node.id, card=element('article','diff-card'); card.dataset.path=path;
+      card.classList.toggle('current',selected===path);
       card.classList.toggle('is-reviewed',reviewed.has(path));
       const header=element('div','file-header');
       const toggle=button(t(`${t(collapsed.has(path)?'展开':'折叠')}文件差异 ${path}`),null,()=>toggleFile(path),'file-toggle');
@@ -182,7 +192,7 @@ export function createReview({onSelect,onStatus,onOpenEditor}) {
       const title=element('span','file-title'),slash=path.lastIndexOf('/');
       if(slash>=0)title.append(element('span','file-parent',path.slice(0,slash+1)));
       title.append(element('span','',path.slice(slash+1)));title.title=path;
-      toggle.append(title,icon(collapsed.has(path)?'right':'down','file-chevron'));
+      toggle.append(icon(collapsed.has(path)?'right':'down','file-chevron'),title);
       const actions=element('div','file-controls');
       const viewed=button(t(`标记${t(reviewed.has(path)?'未审阅':'已审阅')} ${path}`),'eye',()=>{reviewed.has(path)?reviewed.delete(path):reviewed.add(path);renderDiff();renderTree();});
       viewed.setAttribute('aria-pressed',String(reviewed.has(path)));
