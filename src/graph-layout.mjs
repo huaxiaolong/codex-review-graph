@@ -1,3 +1,10 @@
+export const GRAPH_OVERVIEW_EDGE_LIMIT = 600;
+
+export function visibleGraphEdges(edges, focusedPath) {
+  if (focusedPath) return edges.filter(({from,to}) => from === focusedPath || to === focusedPath);
+  return edges.slice(0, GRAPH_OVERVIEW_EDGE_LIMIT);
+}
+
 export function graphMetrics(width) {
   if (width<270) return {columns:1,inset:24,stride:96,nodeWidth:162};
   if (width<552) return {columns:1,inset:40,stride:96,nodeWidth:224};

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {layoutGraph,graphMetrics,connectorPath} from '../src/graph-layout.mjs';
+import {layoutGraph,graphMetrics,connectorPath,visibleGraphEdges,GRAPH_OVERVIEW_EDGE_LIMIT} from '../src/graph-layout.mjs';
 const nodes=Array.from({length:4},(_,i)=>({id:'file'+i,component:'group'+i,degree:0}));
 const isolated=layoutGraph(nodes);
 assert.equal(isolated.width,272,'four separate components must occupy one column, not three');
@@ -36,3 +36,13 @@ assert.match(connectorPath(bottom,top,graphMetrics(360)),/^M152,120 V98$/);
 assert.match(connectorPath(top,{x:40,y:312},graphMetrics(360)),/^M264,61 Q/);
 assert.match(connectorPath(top,{x:600,y:24},graphMetrics(900)),/V/);
 console.log('PASS narrow node sizing, forward and reverse arrows and long connectors');
+
+const overview = Array.from({length:GRAPH_OVERVIEW_EDGE_LIMIT}, (_, i) => ({from:'other',to:`dependency-${i}`}));
+const incoming = {from:'caller',to:'selected'};
+const outgoing = {from:'selected',to:'dependency'};
+const edges = [...overview,incoming,outgoing,{from:'caller',to:'dependency'}];
+assert.deepEqual(visibleGraphEdges(edges), overview);
+assert.deepEqual(visibleGraphEdges(edges,'selected'), [incoming,outgoing]);
+assert.deepEqual(visibleGraphEdges(edges,'isolated'), []);
+assert.deepEqual(visibleGraphEdges(edges,''), overview);
+console.log('PASS focus includes both directions beyond the overview limit and restores the overview');

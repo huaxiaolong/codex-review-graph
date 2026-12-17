@@ -1,6 +1,6 @@
 import {t,setLocale,getLocale,localizeDOM,callTool} from './i18n.mjs';
 import {createFlowView} from './flow-view.jsx';
-import {layoutGraph,graphMetrics,connectorPath} from './graph-layout.mjs';
+import {layoutGraph,graphMetrics,connectorPath,visibleGraphEdges,GRAPH_OVERVIEW_EDGE_LIMIT} from './graph-layout.mjs';
 import { App } from '@modelcontextprotocol/ext-apps';
 import { parsePatch } from './navigation.mjs';
 import { createReview } from './review.mjs';
@@ -79,6 +79,7 @@ let currentBranch = 'HEAD', graphRequest = 0;
 let comparisonBranch = '', comparisonRoot = '';
 let targetRequest = 0, targetOffset = 0, targetRoot = '', targetKind = '';
 let graph, zoom = 1, width = 0, height = 0;
+let graphFocused = false, drawConnections;
 const svgNS = 'http://www.w3.org/2000/svg';
 for (const [id,name] of [['refresh','refresh'],['in','plus'],['out','minus'],['fit','fit']]) $(id).replaceChildren(icon(name));
 for (const chevron of document.querySelectorAll('.pill .chevron')) chevron.replaceWith(icon('down','chevron'));
@@ -99,6 +100,10 @@ $('review-toggle').onclick=()=>showReview(!reviewVisible);showReview(true);
 const flowView=createFlowView({app,onSnapshot:render,onSelect:(path,side,line,endLine)=>{showReview(true);review.selectAnchor(path,side,line,endLine);}});
 $('relationship-tab').onclick=()=>{ $('relationship-view').hidden=false;$('flow-document').hidden=true;$('relationship-tab').setAttribute('aria-selected','true');$('flow-tab').setAttribute('aria-selected','false');if(graph?.nodes.length)drawGraph();};
 $('flow-tab').onclick=()=>{ $('relationship-view').hidden=true;$('flow-document').hidden=false;$('relationship-tab').setAttribute('aria-selected','false');$('flow-tab').setAttribute('aria-selected','true');flowView.refresh();};
+$('restore-graph').onclick = () => {
+  graphFocused = false;
+  highlightGraph($('diff-title').textContent);
+};
 function svg(tag, attrs) {
   const element = document.createElementNS(svgNS, tag);
   for (const [key, value] of Object.entries(attrs)) element.setAttribute(key, String(value));
@@ -166,6 +171,9 @@ function render(value) {
   const selectedRef = graph.scope.includes(':') ? graph.scope.slice(graph.scope.indexOf(':') + 1) : '';
   if (selectedRef && targetRoot === graph.root && targetKind === $('range').value) $('ref').value = selectedRef;
   else loadTargets(false, selectedRef);
+  graphFocused = false;
+  drawConnections = undefined;
+  $('restore-graph').disabled = true;
   $('canvas').replaceChildren();
   review.setGraph(graph);
   flowView.setGraph(graph);
@@ -178,7 +186,6 @@ function render(value) {
     empty.textContent = t('这个范围没有变更文件。'); $('canvas').append(empty);
     width = $('viewport').clientWidth; height = 240; scale(1); return;
   }
-  if (graph.edges.length > 600) $('warnings').textContent += t(` 仅绘制前 600 条引用，共 ${graph.edges.length} 条。`);
   drawGraph();
   $('diff').scrollTop=0;
 }
@@ -196,15 +203,22 @@ function drawGraph() {
     head.append(svg('path',{d:'M0 0 L10 5 L0 10 Z',style:`fill:${fill};stroke:none;opacity:1`}));
     defs.append(head);
   }
-  lines.append(defs);
+  const connections = svg('g', {});
+  lines.append(defs, connections);
+  drawConnections = (edges, selectedPath) => {
+    const paths = [];
+    for (const edge of edges) {
+      const a = positions.get(edge.from), b = positions.get(edge.to);
+      if (!a || !b) continue;
+      const active = edge.from === selectedPath || edge.to === selectedPath;
+      paths.push(svg('path', {
+        d: connectorPath(a,b,metrics), 'data-from': edge.from, 'data-to': edge.to,
+        class: active ? 'active' : '', 'marker-end': active ? 'url(#active-arrow)' : 'url(#arrow)',
+      }));
+    }
+    connections.replaceChildren(...paths);
+  };
   const degree = new Set(graph.edges.flatMap(e => [e.from, e.to]));
-  const visible = graph.edges.slice(0, 600);
-  for (const edge of visible) {
-    const a = positions.get(edge.from), b = positions.get(edge.to);
-    if (!a || !b) continue;
-    const d=connectorPath(a,b,metrics);
-    lines.append(svg('path',{d,'data-from':edge.from,'data-to':edge.to,'marker-end':'url(#arrow)'}));
-  }
   $('canvas').append(lines);
   for (const node of graph.nodes) {
     const button = document.createElement('button'); const pos = positions.get(node.id);
@@ -226,14 +240,21 @@ function drawGraph() {
   fitGraph();
 }
 function highlightGraph(path) {
+  if (!drawConnections) return;
+  const focusedPath = graphFocused ? path : '';
+  const edges = visibleGraphEdges(graph.edges, focusedPath);
+  const related = focusedPath ? new Set([focusedPath, ...edges.flatMap(({from,to}) => [from,to])]) : null;
+  drawConnections(edges, path);
   for (const button of $('canvas').querySelectorAll('.node')) {
-    button.setAttribute('aria-current',String(button.dataset.path===path));
+    button.setAttribute('aria-current', String(button.dataset.path === path));
+    button.classList.toggle('unrelated', Boolean(related && !related.has(button.dataset.path)));
   }
-  for (const edge of $('canvas').querySelectorAll('path[data-from]')) {
-    const active=edge.dataset.from===path||edge.dataset.to===path;
-    edge.classList.toggle('active',active);
-    edge.setAttribute('marker-end',active?'url(#active-arrow)':'url(#arrow)');
+  $('restore-graph').disabled = !focusedPath;
+  const warnings = [...graph.warnings];
+  if (!focusedPath && graph.edges.length > GRAPH_OVERVIEW_EDGE_LIMIT) {
+    warnings.push(t(`全图显示前 ${GRAPH_OVERVIEW_EDGE_LIMIT} 条引用，共 ${graph.edges.length} 条。`));
   }
+  $('warnings').textContent = warnings.join(' ');
 }
 function selectGraphFile(path) {
   highlightGraph(path);
@@ -241,7 +262,11 @@ function selectGraphFile(path) {
   if (active && !$('relationship-view').hidden) active.scrollIntoView({block:'nearest',inline:'nearest'});
   $('details').textContent = path ? t(`${path} · 变更文件内：引用 ${graph.edges.filter(e => e.from === path).length} 个文件 · 被 ${graph.edges.filter(e => e.to === path).length} 个文件引用`) : t('没有可显示的文件。');
 }
-function openReview(path) { if (!reviewVisible) showReview(true); review.select(path); }
+function openReview(path) {
+  if (!reviewVisible) showReview(true);
+  graphFocused = true;
+  review.select(path);
+}
 async function loadTargets(append = false, selected = '') {
   const request = ++targetRequest;
   if (!append) { ++graphRequest; setLoading('graph'); }
