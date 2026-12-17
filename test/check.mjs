@@ -79,7 +79,7 @@ try {
     // Simulate plugin cache cleanup while the service is still running.
     await rm(isolatedServer);
     const { tools } = await client.listTools();
-    assert.equal(tools.length, 9);assert.ok(tools.every(tool=>!/[一-龥]/.test(tool.title||'')));assert.ok(tools.some(tool=>tool.name==='get_flow_request'));
+    assert.equal(tools.length, 12);assert.ok(tools.every(tool=>!/[一-龥]/.test(tool.title||'')));assert.ok(tools.some(tool=>tool.name==='get_flow_request'));
     const englishScope=await client.callTool({name:'show_graph',arguments:{root,scope:'staged',locale:'en-US'}});assert.equal(englishScope.structuredContent.scopeLabel,'Staged changes');
     const chineseScope=await client.callTool({name:'show_graph',arguments:{root,scope:'staged',locale:'zh-CN'}});assert.equal(chineseScope.structuredContent.scopeLabel,'已暂存变更');
     const editor=tools.find(tool=>tool.name==='open_in_editor');
@@ -119,6 +119,28 @@ try {
     assert.equal((await client.callTool({name:'get_flow',arguments:{requestId}})).structuredContent.status,'ready');
     const cached=await client.callTool({name:'get_cached_flow',arguments:{root,scope:'staged'}});assert.equal(cached.structuredContent.entry.stale,false);assert.equal(cached.structuredContent.entry.document.flows[0].title,'示例');
     assert.equal((await client.callTool({name:'submit_flow',arguments:{requestId,document}})).isError,true);
+    const prepareBoth=await client.callTool({name:'prepare_flow',arguments:{root,scope:'staged',mode:'both',instruction:'Generate the flow.',locale:'en'}});
+    const bothId=prepareBoth.structuredContent.requestId,snapshotId=prepareBoth.structuredContent.graph.snapshotId;
+    assert.equal((await client.callTool({name:'get_flow_request',arguments:{requestId:bothId}})).structuredContent.mode,'both');
+    const reasons={decisions:[{id:'new-value',title:'Update the value',problem:'The previous value was outdated.',choice:'Use the new configured value.',
+      provenance:'inferred',refs:[{label:'Updated value',path:'base.js',side:'new',line:1}]}]};
+    assert.equal((await client.callTool({name:'submit_reasons',arguments:{requestId,document:reasons}})).isError,true);
+    assert.equal((await client.callTool({name:'submit_flow',arguments:{requestId:bothId,document}})).structuredContent.accepted,true);
+    assert.equal((await client.callTool({name:'get_reasons',arguments:{requestId:bothId}})).structuredContent.status,'pending');
+    assert.equal((await client.callTool({name:'submit_reasons',arguments:{requestId:bothId,document:reasons}})).structuredContent.accepted,true);
+    assert.deepEqual((await client.callTool({name:'get_reasons',arguments:{requestId:bothId}})).structuredContent.document,reasons);
+    const savedReasons=await client.callTool({name:'get_cached_reasons',arguments:{root,scope:'staged',snapshotId}});
+    assert.deepEqual(savedReasons.structuredContent.entry.document,reasons);
+    const currentHead=git('rev-parse','HEAD');
+    const updatedBlob=execFileSync('git',['hash-object','-w','--stdin'],{cwd:root,input:'export const value = 3;\n',encoding:'utf8'}).trim();
+    git('update-index','--cacheinfo',`100644,${updatedBlob},base.js`);
+    const updated=await buildGraph({root,scope:'staged'});
+    assert.equal(git('rev-parse','HEAD'),currentHead);
+    assert.notEqual(updated.snapshotId,snapshotId);
+    assert.deepEqual((await client.callTool({name:'get_cached_reasons',arguments:{root,scope:'staged',snapshotId:updated.snapshotId}})).structuredContent,{entry:null,stale:true});
+    const reasonOnly=await client.callTool({name:'prepare_flow',arguments:{root,scope:'staged',mode:'reasons'}});
+    assert.equal((await client.callTool({name:'submit_flow',arguments:{requestId:reasonOnly.structuredContent.requestId,document}})).isError,true);
+    git('update-index','--cacheinfo',`100644,${hash},base.js`);
     const resource = await client.readResource({ uri: uiUri });
     const html = resource.contents[0].text;
     assert.deepEqual(resource.contents[0]._meta.ui.permissions,{clipboardWrite:{}});
@@ -134,6 +156,9 @@ try {
   const restarted=new Client({name:'cache-restart-check',version:'1'});
   try{await restarted.connect(new StdioClientTransport({command:process.execPath,args:[join(process.cwd(),'dist/server.mjs')],env:{...process.env,CODEX_HOME:join(root,'test-codex-home')}}));
     const restored=await restarted.callTool({name:'get_cached_flow',arguments:{root,scope:'staged'}});assert.equal(restored.structuredContent.entry.document.flows[0].title,'示例');assert.equal(restored.structuredContent.entry.stale,false);
+    const {snapshotId}=await buildGraph({root,scope:'staged'});
+    const reason=await restarted.callTool({name:'get_cached_reasons',arguments:{root,scope:'staged',snapshotId}});
+    assert.equal(reason.structuredContent.entry.document.decisions[0].title,'Update the value');
   }finally{await restarted.close();}
   const historyRoot = await mkdtemp(join(tmpdir(), 'review-targets-'));
   try {

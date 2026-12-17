@@ -9,7 +9,12 @@ import {createFlowCache} from '../src/flow-cache.mjs';
 import {repositoryHead} from '../src/graph.mjs';
 import {randomUUID} from 'node:crypto';
 import {parseFlow} from '../src/flow-document.mjs';
+import {validateRationales} from '../src/rationale-document.mjs';
 import {editorCommand} from '../src/editor-settings.mjs';
+import {demoFlow,demoReasons,seedRationaleDemo} from '../docs/prototypes/change-rationale/demo.mjs';
+
+const rationalePreview = process.argv.includes('--change-rationale');
+const rationaleDirectory = new URL('../docs/prototypes/change-rationale/', import.meta.url);
 
 const root = await realpath(await mkdtemp(join(tmpdir(), 'review-graph-preview-')));
 execFileSync('git', ['init', '-q'], { cwd: root });
@@ -33,17 +38,27 @@ await writeFile(join(root,'sample.rs'),'fn main() {\n    let value = 42;\n    pr
 await writeFile(join(root,'Dockerfile'),'FROM alpine:3.20\nRUN echo "review"\n');
 await writeFile(join(root,'sample.cpp'),'#include <iostream>\nint main() { return 0; }\n');
 const projectHome=await realpath(await mkdtemp(join(tmpdir(),'review-projects-preview-')));
-const projectChoices=[{label:'Demo repository',path:root}];
-for(let i=1;i<=3;i++){const path=join(projectHome,`project-${i}`);await mkdir(path);projectChoices.push({label:`Demo project ${i}`,path});}
-const graph = await buildGraph({ root, scope: 'uncommitted' });
+const reviewRoot = rationalePreview ? join(projectHome, 'storefront') : root;
+const projectChoices=[{label:rationalePreview ? 'storefront' : 'Demo repository',path:reviewRoot}];
+if (rationalePreview) await seedRationaleDemo(reviewRoot);
+else for(let i=1;i<=3;i++){const path=join(projectHome,`project-${i}`);await mkdir(path);projectChoices.push({label:`Demo project ${i}`,path});}
+const graph = await buildGraph({ root: reviewRoot, scope: 'uncommitted' });
 process.on('exit', () => (rmSync(root, { recursive: true, force: true }),rmSync(projectHome,{recursive:true,force:true})));
 process.on('SIGINT', () => process.exit(0));
 const mockFlows=new Map(),flowCache=createFlowCache(join(projectHome,'flows'));
-const host = `<!doctype html><html lang="zh-CN"><meta charset="utf-8"><title>关系图协议验证</title><style>body{margin:0;font:13px system-ui;background:#eff2f6;color:#26364a}header{padding:12px 18px}iframe{display:block;border:0;width:100%;height:760px}pre{white-space:pre-wrap;overflow-wrap:anywhere;padding:12px 18px}button{padding:6px 10px}</style><header>测试宿主 · 测试材料；此页不代表 Codex 桌面入口已通过 <button id="reject">下一次读取：模拟拒绝</button></header><iframe title="文件关系图" src="/app"></iframe><pre id="received">节点点击在插件内切换 Diff。</pre><script>
+const reasonCache = new Map();
+const cacheKey = ({root,scope}) => JSON.stringify([root,scope]);
+const sampleReasons = { decisions: demoReasons.decisions.map(decision=>({
+  ...decision,
+  provenance: decision.provenance==='有记录'?'recorded':'inferred',
+  evidence: decision.source,
+  refs: decision.refs.map(ref=>({...ref,side:'new'})),
+})) };
+const previewBridge = `<script>
 const frame=document.querySelector('iframe');let reject=false;
 const mode=new URLSearchParams(location.search).get('mode')??'inline';
 const delay=Math.min(5000,Math.max(0,Number(new URLSearchParams(location.search).get('delay'))||0));
-document.getElementById('reject').onclick=()=>{reject=true};
+document.getElementById('reject')?.addEventListener('click',()=>{reject=true});
 window.addEventListener('message',async event=>{
  if(event.source!==frame.contentWindow||event.origin!==location.origin)return;
  const request=event.data;if(request.jsonrpc!=='2.0')return;
@@ -63,9 +78,16 @@ window.addEventListener('message',async event=>{
   send({id:request.id,result:{role:'assistant',model:'preview-mock',stopReason:'endTurn',content:{type:'text',text:JSON.stringify(flow)}}});
  }else if(request.method==='ui/message'){
   document.getElementById('received').textContent=JSON.stringify(request.params,null,2);
-  send({id:request.id,result:reject?{isError:true}:{}});if(!reject)fetch('/mock-submit',{method:'POST',body:JSON.stringify({requestId:request.params.content[0].text.split('flowRequest: ')[1]?.trim()})});reject=false;
+  send({id:request.id,result:reject?{isError:true}:{}});if(reject){reject=false;return;}
+  const prompt=request.params.content[0].text;
+  const requestId=prompt.slice(prompt.lastIndexOf('flowRequest: ')+'flowRequest: '.length).trim();
+  await fetch('/mock-submit',{method:'POST',body:JSON.stringify({requestId,prompt})});
  }else if(request.id!==undefined)send({id:request.id,result:{}});
-});</script></html>`;
+});</script>`;
+const host = rationalePreview
+  ? (await readFile(new URL('index.html', rationaleDirectory), 'utf8'))
+      .replace('改动理由交互原型','评审材料预览').replace('<!-- PREVIEW_BRIDGE -->', () => previewBridge)
+  : `<!doctype html><html lang="zh-CN"><meta charset="utf-8"><title>关系图协议验证</title><style>body{margin:0;font:13px system-ui;background:#eff2f6;color:#26364a}header{padding:12px 18px}iframe{display:block;border:0;width:100%;height:760px}pre{white-space:pre-wrap;overflow-wrap:anywhere;padding:12px 18px}button{padding:6px 10px}</style><header>测试宿主 · 测试材料；此页不代表 Codex 桌面入口已通过 <button id="reject">下一次读取：模拟拒绝</button></header><iframe title="文件关系图" src="/app"></iframe><pre id="received">节点点击在插件内切换 Diff。</pre>${previewBridge}</html>`;
 const server = createServer(async (req, res) => {
   const path = new URL(req.url, 'http://localhost').pathname;
   res.setHeader('Cache-Control', 'no-store');
@@ -74,7 +96,17 @@ const server = createServer(async (req, res) => {
     if (req.method === 'POST') {
       try {
         let body = ''; for await (const chunk of req) { body += chunk; if (body.length > 8192) throw new Error('请求过大'); }
-        const input = JSON.parse(body); if(input.tool==='get_workspace'){res.end(JSON.stringify({content:[],structuredContent:{defaultRoot:root,projects:projectChoices}}));return;} if(input.tool==='get_cached_flow'){const info=await repositoryHead(root);res.end(JSON.stringify({content:[],structuredContent:{entry:await flowCache.read(root,input.scope,info.head)}}));return;} if(input.tool==='get_flow_request'){const entry=mockFlows.get(input.requestId);res.end(JSON.stringify({content:[],structuredContent:input.path?entry.graph.patches[input.path]:{root,scope:entry.graph.scope,locale:entry.locale,files:entry.graph.nodes.map(n=>n.id)}}));return;}if(input.tool==='get_flow'){const entry=mockFlows.get(input.requestId);if(!entry)throw Error('请求不存在');res.end(JSON.stringify({content:[],structuredContent:{status:entry.document?'ready':'pending',document:entry.document}}));return;}if(input.tool==='submit_flow'){const entry=mockFlows.get(input.requestId);entry.document=parseFlow(JSON.stringify(input.document),entry.graph);res.end(JSON.stringify({content:[],structuredContent:{accepted:true}}));return;}if(input.tool==='prepare_flow'){const snapshot=await buildGraph(input),requestId=randomUUID();mockFlows.set(requestId,{graph:snapshot,locale:input.locale,instruction:input.instruction,requestId,document:null});res.end(JSON.stringify({content:[],structuredContent:{requestId,graph:snapshot}}));return;} if (!projectChoices.some(project=>project.path===input.root)) throw new Error('预览只允许读取测试目录。');
+        const input = JSON.parse(body);
+        if(input.tool==='get_cached_reasons'){
+          const entry=reasonCache.get(cacheKey(input)),stale=Boolean(entry&&entry.snapshotId!==input.snapshotId);
+          res.end(JSON.stringify({content:[],structuredContent:{entry:stale?null:entry||null,stale}}));return;
+        }
+        if(input.tool==='get_reasons'){
+          const entry=mockFlows.get(input.requestId);
+          if(!entry)throw Error('请求不存在');
+          res.end(JSON.stringify({content:[],structuredContent:{status:entry.reasons?'ready':'pending',document:entry.reasons}}));return;
+        }
+        if(input.tool==='get_workspace'){res.end(JSON.stringify({content:[],structuredContent:{defaultRoot:reviewRoot,projects:projectChoices}}));return;} if(input.tool==='get_cached_flow'){const info=await repositoryHead(reviewRoot);res.end(JSON.stringify({content:[],structuredContent:{entry:await flowCache.read(reviewRoot,input.scope,info.head)}}));return;} if(input.tool==='get_flow_request'){const entry=mockFlows.get(input.requestId);res.end(JSON.stringify({content:[],structuredContent:input.path?entry.graph.patches[input.path]:{root:entry.graph.root,scope:entry.graph.scope,locale:entry.locale,files:entry.graph.nodes.map(n=>n.id)}}));return;}if(input.tool==='get_flow'){const entry=mockFlows.get(input.requestId);if(!entry)throw Error('请求不存在');res.end(JSON.stringify({content:[],structuredContent:{status:entry.document?'ready':'pending',document:entry.document}}));return;}if(input.tool==='submit_flow'){const entry=mockFlows.get(input.requestId);entry.document=parseFlow(JSON.stringify(input.document),entry.graph);res.end(JSON.stringify({content:[],structuredContent:{accepted:true}}));return;}if(input.tool==='prepare_flow'){const snapshot=await buildGraph(input),requestId=randomUUID();mockFlows.set(requestId,{graph:snapshot,locale:input.locale,instruction:input.instruction,mode:input.mode||'flow',requestId,document:null,reasons:null});res.end(JSON.stringify({content:[],structuredContent:{requestId,graph:snapshot}}));return;} if (!projectChoices.some(project=>project.path===input.root)) throw new Error('预览只允许读取测试目录。');
         res.end(JSON.stringify({ content: [], structuredContent: await (input.tool === 'open_in_editor' ? resolveEditorFile(input).then(path=>({opened:true,editor:editorCommand('[desktop.open-in-target-preferences]\nglobal="xcode"',input.root,path).label,simulated:true})) : input.tool === 'list_targets' ? listTargets(input) : buildGraph(input)) }));
       } catch (error) { res.end(JSON.stringify({ isError: true, content: [{ type: 'text', text: error.message }] })); }
     } else {
@@ -83,12 +115,55 @@ const server = createServer(async (req, res) => {
     }
   }
   else if(path==='/mock-flow'||path==='/mock-submit'){
-    const document={summary:'模拟模型测试结果',flows:[{title:'标题显示流程',before:{nodes:[{id:'before',label:'读取旧标题',path:'App/Services/ReviewSample.swift',line:25},{id:'old-condition',kind:'decision',label:'变化已确认，宝宝与请求仍一致且已有内容？',path:'App/Services/ReviewSample.swift',line:41,endLine:43},{id:'old-yes',label:'分支一',path:'App/Services/ReviewSample.swift',line:42},{id:'removed',label:'旧处理方式',path:'App/Services/ReviewSample.swift',line:43}],edges:[{from:'before',to:'old-condition',label:''},{from:'old-condition',to:'old-yes',label:'是'},{from:'old-condition',to:'removed',label:'否'}]},after:{nodes:[{id:'after',label:'读取新标题',path:'App/Services/ReviewSample.swift',line:25},{id:'condition',kind:'decision',label:'变化已确认，宝宝与请求仍一致且已有内容？',path:'App/Services/ReviewSample.swift',line:41,endLine:43},{id:'yes',label:'分支一',path:'App/Services/ReviewSample.swift',line:42},{id:'no',label:'分支二',path:'App/Services/ReviewSample.swift',line:43}],edges:[{from:'after',to:'condition',label:''},{from:'condition',to:'yes',label:'是'},{from:'condition',to:'no',label:'否'}]}},{title:'新增流程示例',before:{nodes:[],edges:[]},after:{nodes:[{id:'value',label:'更新数值',path:'base.js',line:35}],edges:[]}}],risks:[]};
-    if(path==='/mock-submit'){let body='';for await(const part of req)body+=part;const entry=mockFlows.get(JSON.parse(body).requestId);if(entry){if(!entry.locale?.startsWith('zh')){const labels={'标题显示流程':'Record update flow','读取旧标题':'Read stored record','变化已确认，宝宝与请求仍一致且已有内容？':'Remote change confirmed for the current record?','分支一':'Keep current content','旧处理方式':'Reload immediately','读取新标题':'Read updated record','分支二':'Show update prompt','新增流程示例':'New update flow','更新数值':'Update record value','是':'Yes','否':'No'};for(const flow of document.flows){flow.title=labels[flow.title]||flow.title;for(const side of [flow.before,flow.after]){for(const node of side.nodes)node.label=labels[node.label]||node.label;for(const edge of side.edges)edge.label=labels[edge.label]||edge.label;}}}entry.document=document;const info=await repositoryHead(root);await flowCache.write({root,scope:entry.graph.scope,head:info.head,document,instruction:entry.instruction,prompt:entry.instruction+'\nflowRequest: '+entry.requestId,generatedAt:Date.now()});}}
-    res.setHeader('Content-Type','application/json');res.end(JSON.stringify(document));
+    const document=rationalePreview ? structuredClone(demoFlow) : {summary:'模拟模型测试结果',flows:[{title:'标题显示流程',before:{nodes:[{id:'before',label:'读取旧标题',path:'App/Services/ReviewSample.swift',line:25},{id:'old-condition',kind:'decision',label:'变化已确认，宝宝与请求仍一致且已有内容？',path:'App/Services/ReviewSample.swift',line:41,endLine:43},{id:'old-yes',label:'分支一',path:'App/Services/ReviewSample.swift',line:42},{id:'removed',label:'旧处理方式',path:'App/Services/ReviewSample.swift',line:43}],edges:[{from:'before',to:'old-condition',label:''},{from:'old-condition',to:'old-yes',label:'是'},{from:'old-condition',to:'removed',label:'否'}]},after:{nodes:[{id:'after',label:'读取新标题',path:'App/Services/ReviewSample.swift',line:25},{id:'condition',kind:'decision',label:'变化已确认，宝宝与请求仍一致且已有内容？',path:'App/Services/ReviewSample.swift',line:41,endLine:43},{id:'yes',label:'分支一',path:'App/Services/ReviewSample.swift',line:42},{id:'no',label:'分支二',path:'App/Services/ReviewSample.swift',line:43}],edges:[{from:'after',to:'condition',label:''},{from:'condition',to:'yes',label:'是'},{from:'condition',to:'no',label:'否'}]}},{title:'新增流程示例',before:{nodes:[],edges:[]},after:{nodes:[{id:'value',label:'更新数值',path:'base.js',line:35}],edges:[]}}],risks:[]};
+    let output = document;
+    if (path === '/mock-submit') {
+      try {
+        let body = '';
+        for await (const part of req) {
+          body += part;
+          if (body.length > 8192) throw Error('请求过大。');
+        }
+        const submission = JSON.parse(body);
+        const entry = mockFlows.get(submission.requestId);
+        if (!entry) throw Error('生成请求不存在。');
+        if (!entry.locale?.startsWith('zh')) {
+          const labels = {'标题显示流程':'Record update flow','读取旧标题':'Read stored record','变化已确认，宝宝与请求仍一致且已有内容？':'Remote change confirmed for the current record?','分支一':'Keep current content','旧处理方式':'Reload immediately','读取新标题':'Read updated record','分支二':'Show update prompt','新增流程示例':'New update flow','更新数值':'Update record value','是':'Yes','否':'No'};
+          for (const flow of document.flows) {
+            flow.title = labels[flow.title] || flow.title;
+            for (const side of [flow.before, flow.after]) {
+              for (const node of side.nodes) node.label = labels[node.label] || node.label;
+              for (const edge of side.edges) edge.label = labels[edge.label] || edge.label;
+            }
+          }
+        }
+        if (entry.mode!=='reasons') {
+          entry.document = document;
+          const info = await repositoryHead(entry.graph.root);
+          await flowCache.write({
+            root: entry.graph.root, scope: entry.graph.scope, head: info.head, document,
+            instruction: entry.instruction, prompt: submission.prompt || entry.instruction + '\nflowRequest: ' + entry.requestId,
+            generatedAt: Date.now(),
+          });
+        }
+        if (entry.mode!=='flow') {
+          await new Promise(resolve => setTimeout(resolve, 500));
+          entry.reasons=validateRationales(rationalePreview?sampleReasons:{decisions:[]},entry.graph);
+          reasonCache.set(cacheKey(entry.graph),{document:entry.reasons,snapshotId:entry.graph.snapshotId});
+          output={flow:entry.document,reasons:entry.reasons};
+        }
+      } catch (error) {
+        res.statusCode = 400;
+        output = { error: error.message };
+      }
+    }
+    res.setHeader('Content-Type','application/json');res.end(JSON.stringify(output));
   }
   else if (path === '/app') { res.setHeader('Content-Type', 'text/html; charset=utf-8'); res.end(await readFile('dist/app.html')); }
   else if (path === '/') { res.setHeader('Content-Type', 'text/html; charset=utf-8'); res.end(host); }
   else { res.statusCode = 404; res.end(); }
 });
-server.listen(4318, '127.0.0.1', () => console.log('Protocol test host: http://127.0.0.1:4318 (not Codex)'));
+const port = rationalePreview ? 4323 : 4318;
+server.listen(port, '127.0.0.1', () => console.log(
+  `${rationalePreview ? 'Review materials preview' : 'Protocol test host'}: http://127.0.0.1:${port}`,
+));

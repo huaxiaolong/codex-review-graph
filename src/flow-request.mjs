@@ -4,7 +4,9 @@ export function defaultFlowInstruction(locale='en') {
   let language;try{language=new Intl.Locale(locale.replaceAll('_','-')).language;}catch{language='en';}
   return instructions[language]||instructions.en;
 }
-export function flowRequestText(instruction,requestId) {
-  if(typeof instruction!=='string'||!instruction.trim()||instruction.length>4000)throw Error(t('提示词不能为空且不能超过 4,000 字符。'));
-  return `${instruction.trim()}\nflowRequest: ${requestId}`;
+export function flowRequestText(instruction,requestId,mode='flow',locale) {
+  if(mode!=='reasons'&&(typeof instruction!=='string'||!instruction.trim()||instruction.length>4000))throw Error(t('提示词不能为空且不能超过 4,000 字符。',locale));
+  const rationale=t('根据本次差异和可核实的评审记录整理改动理由，并关联对应代码。',locale);
+  const prompt=mode==='reasons'?rationale:mode==='both'?`${instruction.trim()}\n${rationale}`:instruction.trim();
+  return `${prompt}\nflowRequest: ${requestId}`;
 }

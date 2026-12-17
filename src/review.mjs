@@ -3,6 +3,7 @@ import {highlightLines,MAX_HIGHLIGHT_CHARS} from './highlight.mjs';
 import { icon } from './icons.mjs';
 import { parsePatch } from './navigation.mjs';
 import { anchorScrollTop, isAnchorLine, foldContext, splitRows, snapshotLines, patchStats } from './review-model.mjs';
+import { explanation } from './rationale-view.mjs';
 
 const $ = id=>document.getElementById(id);
 function element(tag,className,text) {
@@ -15,11 +16,15 @@ function button(label,name,action,className='review-icon') {
   el.onclick=action; return el;
 }
 
+function firstExplanation(entries) {
+  return entries.find(entry=>entry.card.decision) || entries[0];
+}
 
-export function createReview({onSelect,onStatus,onOpenEditor}) {
+export function createReview({onSelect,onStatus,onOpenEditor,onOpenRationale}) {
   let graph, selected='', mode='split', wrap=true, showFiles=false, large=false;
   const models=new Map(), cards=new Map(), collapsed=new Set(), reviewed=new Set(), expanded=new Map(), closedFolders=new Set(), limits=new Map();
   let actionPath='',anchor=null;
+  let reasons = new Map(), openExplanation = null, followExplanation = false;
   function status(text) { onStatus(text); }
   function toolbar() {
     for (const [id,name,label,pressed] of [
@@ -54,13 +59,21 @@ export function createReview({onSelect,onStatus,onOpenEditor}) {
     return el;
   }
   function visibleNodes() { return graph?.nodes || []; }
-  function select(path,scroll=true,focus=null) {
+  function select(path,scroll=true,focus=null,reason=null) {
     if (!models.has(path)) return;
+    const entries = reasons.get(path) || [];
+    if (reason) openExplanation = reason;
+    else if (followExplanation) {
+      openExplanation = focus
+        ? entries.find(entry => entry.side === focus.side && entry.line <= focus.endLine && entry.endLine >= focus.line)
+        : entries.find(entry => entry.key === openExplanation?.key) || firstExplanation(entries);
+    }
     anchor=focus;selected=path; collapsed.delete(path);
     const parts=path.split('/'); for(let i=1;i<parts.length;i++)closedFolders.delete(parts.slice(0,i).join('/'));
     $('diff-title').textContent=path;
     renderDiff(); renderTree(); toolbar(); onSelect(path);
     if (scroll) $('diff').scrollTop=cards.get(path)?.offsetTop||0;
+    if (scroll && openExplanation?.path===path) revealAnchor(path);
   }
   function renderTree() {
     const tree=$('file-tree'); tree.replaceChildren();
@@ -126,13 +139,29 @@ export function createReview({onSelect,onStatus,onOpenEditor}) {
     if (patch?.error || !patch?.text) { body.append(element('p','review-empty',patch?.error||t('此文件没有可显示的文本差异。'))); return; }
     prepareHighlight(model);
     if(model.plainReason)body.append(element('p','patch-notice',model.plainReason));
-    let rows=foldContext(model.rows,expanded.get(path),anchor?.path===path?anchor:null);
+    const open = openExplanation?.path===path ? openExplanation : null;
+    const focus = anchor?.path===path ? anchor : open;
+    let rows=foldContext(model.rows,expanded.get(path),focus);
     // Git headers belong in the file header; keep binary/rename notices when there is no hunk.
     if (rows.some(row=>row.kind==='hunk')) rows=rows.filter(row=>row.kind!=='hunk' && (row.kind!=='meta'||row.text.startsWith('\\')));
     if (mode==='split') rows=splitRows(rows);
-    const targetIndex=anchor?.path===path?rows.findLastIndex(row=>isAnchorLine(anchor,anchor.side,mode==='split'?row[anchor.side==='old'?'left':'right']?.[anchor.side]:row[anchor.side])):-1;
+    const targetIndex=focus?rows.findLastIndex(row=>isAnchorLine(focus,focus.side,mode==='split'?row[focus.side==='old'?'left':'right']?.[focus.side]:row[focus.side])):-1;
     const limit=Math.max(limits.get(path)||2000,targetIndex+5);
     const fragment=document.createDocumentFragment();
+    const byLine = new Map();
+    for (const entry of reasons.get(path) || []) {
+      const key = `${entry.side}:${entry.line}`;
+      if (!byLine.has(key)) byLine.set(key, []);
+      byLine.get(key).push(entry);
+    }
+    function appendExplanations(side, number) {
+      if(followExplanation&&!open&&reasons.size&&anchor?.path===path&&anchor.side===side&&anchor.line===number){
+        fragment.append(element('div','rationale-missing',t('此处暂无关联解释')));
+      }
+      for (const entry of byLine.get(`${side}:${number}`) || []) {
+        fragment.append(explanation(entry,entry.key===open?.key,{toggle:toggleExplanation,openCard:onOpenRationale,jump:selectReason}));
+      }
+    }
     for (const row of rows.slice(0,limit)) {
       if (row.kind==='gap') {
         const toggle=button(t(`${row.count} 行未修改代码`),null,()=>{
@@ -144,22 +173,54 @@ export function createReview({onSelect,onStatus,onOpenEditor}) {
         toggle.title=t('每次最多展开 10 行');toggle.dataset.remaining=String(row.count);
         toggle.prepend(icon('expand')); fragment.append(toggle);
       } else if (row.kind==='pair') {
+        appendExplanations('old',row.left?.old);
+        appendExplanations('new',row.right?.new);
         const line=element('div','split-line');
         for (const [item,side] of [[row.left,'old'],[row.right,'new']]) {
           const cell=element('div',`diff-side ${item?.kind||'missing'}`);
           if(item?.[side]){cell.dataset.side=side;cell.dataset.line=item[side];}
           if(anchor?.path===path&&isAnchorLine(anchor,side,item?.[side]))cell.classList.add('anchor-target');
+          if(isAnchorLine(open,side,item?.[side]))cell.classList.add('rationale-target');
           cell.append(element('span','line-number',item?.[side]??''),codeText(model,side,item?.[side],item?.text.slice(1)??'')); line.append(cell);
         }
         fragment.append(line);
       } else if (['context','add','remove'].includes(row.kind)) {
         const line=element('div',`unified-line ${row.kind}`);
         if(anchor?.path===path&&isAnchorLine(anchor,anchor.side,row[anchor.side]))line.classList.add('anchor-target');
+        appendExplanations('old',row.old);
+        appendExplanations('new',row.new);
+        if(open&&isAnchorLine(open,open.side,row[open.side]))line.classList.add('rationale-target');
         line.append(element('span','line-number',row.old??''),element('span','line-number',row.new??''),codeText(model,row.kind==='remove'?'old':'new',row.kind==='remove'?row.old:row.new,row.text.slice(1),row.text[0])); fragment.append(line);
       } else fragment.append(element('div','patch-notice',row.text));
     }
     body.append(fragment);
     if (rows.length>limit) body.append(button(t(`继续显示代码（还有 ${rows.length-limit} 行）`),null,()=>{limits.set(path,limit+2000);renderBody(body,path);},'context-gap'));
+  }
+  function revealAnchor(path) {
+    const card=cards.get(path);
+    if(!card)return;
+    const targets=[...card.querySelectorAll('.anchor-target,.rationale-target')];
+    const disclosure=card.querySelector('.rationale-disclosure:has(button[aria-expanded=true])');
+    const first=disclosure||targets[0],last=targets.at(-1)||disclosure;
+    if(!first)return;
+    const diff=$('diff'),top=diff.getBoundingClientRect().top;
+    diff.scrollTop=anchorScrollTop(diff.scrollTop,diff.clientHeight,first.getBoundingClientRect().top-top,last.getBoundingClientRect().bottom-top,card.querySelector('.file-header').offsetHeight);
+  }
+  function toggleExplanation(entry) {
+    const previous=openExplanation;
+    followExplanation=previous?.key!==entry.key;
+    openExplanation=followExplanation?entry:null;
+    for (const path of new Set([previous?.path,entry.path])) {
+      const body=cards.get(path)?.querySelector('.file-body');
+      if(body)renderBody(body,path);
+    }
+    if(openExplanation)revealAnchor(entry.path);
+    cards.get(entry.path)?.querySelector(`[data-explanation="${CSS.escape(entry.key)}"] button`)?.focus({preventScroll:true});
+  }
+  function selectReason(entry) {
+    followExplanation=true;
+    select(entry.path,false,entry,entry);
+    revealAnchor(entry.path);
   }
   function toggleFile(path) {
     const focused=cards.get(path)?.querySelector('.file-toggle')===document.activeElement;
@@ -235,15 +296,27 @@ export function createReview({onSelect,onStatus,onOpenEditor}) {
   return {
     refresh:refreshView,
     select,
+    selectReason,
+    setReasons(entries,open=false) {
+      reasons=entries;
+      const keepOpen=open||followExplanation;
+      followExplanation=keepOpen;
+      const list=reasons.get(selected)||[];
+      openExplanation=keepOpen
+        ? list.find(entry=>entry.key===openExplanation?.key) ||
+          (anchor ? list.find(entry=>entry.side===anchor.side&&entry.line<=anchor.endLine&&entry.endLine>=anchor.line) : firstExplanation(list))
+        : null;
+      renderDiff();
+      if(openExplanation)revealAnchor(selected);
+    },
     selectAnchor(path,side,line,endLine=line){
       if(!Number.isInteger(line)){select(path);return;}
       select(path,false,{path,side,line,endLine});
-      const card=cards.get(path),targets=[...card?.querySelectorAll('.anchor-target')||[]].map(target=>target.querySelector('.code-text')||target);
-      if(targets.length){const diff=$('diff'),top=diff.getBoundingClientRect().top;diff.scrollTop=anchorScrollTop(diff.scrollTop,diff.clientHeight,targets[0].getBoundingClientRect().top-top,targets.at(-1).getBoundingClientRect().bottom-top,card.querySelector('.file-header').offsetHeight);}
+      revealAnchor(path);
     },
     setGraph(value) {
       if($('file-actions').matches(':popover-open')) $('file-actions').hidePopover();
-      anchor=null;graph=value; models.clear();cards.clear();collapsed.clear();reviewed.clear();expanded.clear();limits.clear();closedFolders.clear();
+      anchor=null;openExplanation=null;reasons=new Map();graph=value; models.clear();cards.clear();collapsed.clear();reviewed.clear();expanded.clear();limits.clear();closedFolders.clear();
       $('file-filter').value=''; selected=graph.nodes[0]?.id||'';
       for(const node of graph.nodes){const rows=parsePatch(graph.patches[node.id]?.text||'');models.set(node.id,{node,rows,stats:patchStats(rows)});}
       // ponytail: cap initial DOM work; large reviews switch files instead of virtualizing every card.

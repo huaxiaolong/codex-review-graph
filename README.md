@@ -46,7 +46,7 @@ In **File relationships**, an arrow `A → B` means file A references file B. Cl
 
 ### Which paths changed?
 
-Open **Flowchart AI**. Under **Sent message and raw response**, you can tailor the prompt before clicking **Generate flowchart**. For example, ask a question about one branch.
+Click **Generate review materials** next to the change totals. One request in the current Codex conversation produces the flowchart and change rationales. Use the dropdown to request either result on its own. Edit the flowchart prompt under **Sent message and raw response** in **Flowchart AI**.
 
 > What happens when validation fails? Show the old and new paths and link each step to its code.
 
@@ -60,11 +60,15 @@ Choose a flow from the dropdown. Click a step to reveal its code range beside th
 
 Check the result against the code. AI can miss a branch, and changing a step’s wording alone can make it appear modified.
 
+### Why did this code change?
+
+Select a file or flowchart step, then click **Explain** beside the affected diff. The explanation opens above the referenced code. The **Change rationales** tab shows the full decisions, their evidence, and links to related changes.
+
 ## Data and privacy
 
 - **Local review is read-only.** File relationships, diffs, rendering, and flow comparison run locally. The plugin cannot edit, stage, revert, or comment. The editor button opens the working-tree file in your configured editor.
-- **Generate and Regenerate** send a request to the current Codex conversation using its model and reasoning settings. The model can access repository paths, file lists, diffs, and additional code. Your provider’s usage and data policies apply. Only generate charts for code you can share with that provider.
-- **Saved charts** reopen locally without another model request. Stopping the wait leaves an already sent message in the conversation.
+- **Generate review materials** sends a request to the current Codex conversation using its model and reasoning settings. The model can access repository paths, file lists, diffs, and additional code. Your provider’s usage and data policies apply. Only generate results for code you can share with that provider.
+- **Saved materials** reopen locally. Change rationales attach only to the same diff snapshot. Stopping the wait leaves an already sent message in the conversation.
 
 ## Update
 

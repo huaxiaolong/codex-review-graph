@@ -5,9 +5,12 @@ import { App } from '@modelcontextprotocol/ext-apps';
 import { parsePatch } from './navigation.mjs';
 import { createReview } from './review.mjs';
 import { icon } from './icons.mjs';
+import manifest from '../.codex-plugin/plugin.json' with {type:'json'};
+import { indexRationales } from './rationale-document.mjs';
+import { createRationaleView } from './rationale-view.mjs';
 
 setLocale(navigator.language);localizeDOM();
-const app = new App({ name: 'review-graph', version: '0.6.3' });
+const app = new App({ name: manifest.name, version: manifest.version });
 const $ = id => document.getElementById(id);
 const workspace=$('workspace'),divider=$('pane-divider');
 let reviewVisible=true;
@@ -63,7 +66,10 @@ new ResizeObserver(()=>resizePanes()).observe(workspace);
 const targetMeta = new Map();
 let workspaceProjects=[],defaultWorkspaceRoot='',rootEdited=false,workspaceRequest=0;
 const pending = new Map();
+let generationState = {};
+let graph, zoom = 1, width = 0, height = 0;
 function setLoading(key, label) {
+  if (label && (key==='graph'||key==='host') && generationState.busy) flowView.cancel();
   if (label) pending.set(key, label); else pending.delete(key);
   const text = [...pending.values()].at(-1) || '';
   $('loading-indicator').hidden = !text;
@@ -73,19 +79,21 @@ function setLoading(key, label) {
   $('workspace').setAttribute('aria-busy', String(reading));
   for (const pane of ['graph-pane','review-layout']) $(pane).inert = reading;
   $('refresh').classList.toggle('is-loading', Boolean(text));
+  updateGeneration();
 }
 setLoading('connect', t('正在连接…'));
 let currentBranch = 'HEAD', graphRequest = 0;
 let comparisonBranch = '', comparisonRoot = '';
 let targetRequest = 0, targetOffset = 0, targetRoot = '', targetKind = '';
-let graph, zoom = 1, width = 0, height = 0;
 let graphFocus = '';
 const graphHistory = [];
 const svgNS = 'http://www.w3.org/2000/svg';
 for (const [id,name] of [['refresh','refresh'],['in','plus'],['out','minus'],['fit','fit']]) $(id).replaceChildren(icon(name));
 for (const chevron of document.querySelectorAll('.pill .chevron')) chevron.replaceWith(icon('down','chevron'));
 $('branch-trigger').querySelector('.arrow').replaceChildren(icon('arrow'));
-const review = createReview({onSelect:selectGraphFile,onStatus:text=>{ $('status').textContent=text; },onOpenEditor:async input=>{
+const rationaleView = createRationaleView({onJump:entry=>{showReview(true);review.selectReason(entry);}});
+const review = createReview({onSelect:selectGraphFile,onStatus:text=>{ $('status').textContent=text; },
+  onOpenRationale:id=>{showFeature('rationale-tab');rationaleView.open(id);},onOpenEditor:async input=>{
   const result=await callTool(app,{name:'open_in_editor',arguments:input});
   if(result.isError) throw new Error(result.content?.find(item=>item.type==='text')?.text||t('无法打开编辑器。'));
   if(!result.structuredContent?.opened) throw new Error(t('宿主未确认打开请求。'));
@@ -98,9 +106,66 @@ function showReview(visible){
   resizePanes();
 }
 $('review-toggle').onclick=()=>showReview(!reviewVisible);showReview(true);
-const flowView=createFlowView({app,onSnapshot:render,onSelect:(path,side,line,endLine)=>{showReview(true);review.selectAnchor(path,side,line,endLine);}});
-$('relationship-tab').onclick=()=>{ $('relationship-view').hidden=false;$('flow-document').hidden=true;$('relationship-tab').setAttribute('aria-selected','true');$('flow-tab').setAttribute('aria-selected','false');if(graph?.nodes.length)drawGraph();};
-$('flow-tab').onclick=()=>{ $('relationship-view').hidden=true;$('flow-document').hidden=false;$('relationship-tab').setAttribute('aria-selected','false');$('flow-tab').setAttribute('aria-selected','true');flowView.refresh();};
+const flowView=createFlowView({
+  app,onSnapshot:value=>render(value,true),
+  onSelect:(path,side,line,endLine)=>{showReview(true);review.selectAnchor(path,side,line,endLine);},
+  onReasons:(document,open,message)=>{
+    const result=document&&indexRationales(document,graph.patches);
+    rationaleView.set(result,message);
+    if(result)review.setReasons(result.entries,open);
+  },
+  onGeneration:state=>{generationState=state;updateGeneration();},
+});
+const features = ['relationship-tab','flow-tab','rationale-tab'];
+function showFeature(id) {
+  for(const name of features){
+    const tab=$(name),selected=id===name;
+    tab.setAttribute('aria-selected',String(selected));
+    tab.tabIndex=selected?0:-1;
+    $(tab.getAttribute('aria-controls')).hidden=!selected;
+  }
+  if(id==='relationship-tab'&&graph?.nodes.length)drawGraph();
+  if(id==='flow-tab')flowView.refresh();
+}
+for(const id of features)$(id).onclick=()=>showFeature(id);
+document.querySelector('.feature-tabs').addEventListener('keydown',event=>{
+  const current=features.indexOf(event.target.id);
+  if(current<0||!['ArrowLeft','ArrowRight','Home','End'].includes(event.key))return;
+  event.preventDefault();
+  const index=event.key==='Home'?0:event.key==='End'?features.length-1:
+    (current+(event.key==='ArrowRight'?1:-1)+features.length)%features.length;
+  showFeature(features[index]);
+  $(features[index]).focus();
+});
+function updateGeneration() {
+  const kind=$('range').value;
+  const scope=['commit','branch'].includes(kind)?`${kind}:${$('ref').value}`:kind;
+  const busy=Boolean(generationState.busy);
+  const usable=graph?.nodes.length&&graph.scope===scope&&graph.root===$('root').value.trim()&&workspace.getAttribute('aria-busy')==='false';
+  $('generate-materials').disabled=$('generation-options').disabled=busy||!usable;
+  $('generate-materials').textContent=t(busy?'生成中…':'生成评审材料');
+  $('generation-status').textContent=t(generationState.message)||'';
+  $('generation-status').title=$('generation-status').textContent;
+  $('generation-cancel').hidden=!busy;
+  $('generation-resume').hidden=!usable||!generationState.canResume;
+}
+$('generate-materials').onclick=()=>flowView.generate('both');
+$('generation-cancel').onclick=()=>flowView.cancel();
+$('generation-resume').onclick=()=>flowView.resume();
+$('generation-options').replaceChildren(icon('down','chevron'));
+$('generation-options').onclick=()=>{
+  const menu=$('generation-menu');
+  if(menu.matches(':popover-open')){menu.hidePopover();return;}
+  showMenu('generation-menu',$('generation-control'));
+  menu.querySelector('button').focus();
+};
+$('generation-menu').ontoggle=event=>$('generation-options').setAttribute('aria-expanded',String(event.newState==='open'));
+$('generation-menu').addEventListener('click',event=>{
+  const option=event.target.closest('[data-mode]');
+  if(!option||$('generation-options').disabled)return;
+  $('generation-menu').hidePopover();
+  flowView.generate(option.dataset.mode);
+});
 $('focus-graph').onclick = () => {
   const viewport = $('viewport');
   graphHistory.push({path:graphFocus, zoom, left:viewport.scrollLeft, top:viewport.scrollTop});
@@ -164,7 +229,7 @@ async function loadWorkspaces() {
   }catch {if(request===workspaceRequest&&!$('root').value)render({ready:false,defaultRoot:''});}
   finally{if(request===workspaceRequest)setLoading('workspace');}
 }
-function render(value) {
+function render(value, prepared=false) {
   if (value?.ready === false) {
     if(Array.isArray(value.projects))workspaceProjects=value.projects.filter(project=>project&&typeof project.path==='string'&&typeof project.label==='string');
     if(typeof value.defaultRoot==='string')defaultWorkspaceRoot=value.defaultRoot;
@@ -193,7 +258,7 @@ function render(value) {
   $('restore-graph').disabled = true;
   $('canvas').replaceChildren();
   review.setGraph(graph);
-  flowView.setGraph(graph);
+  if(!prepared)flowView.setGraph(graph);
   syncPicker();
   $('warnings').textContent = graph.warnings.join(' ');
   $('status').textContent = '';
@@ -379,7 +444,7 @@ app.ontoolresult = result => {
     else render(result.structuredContent);
   } finally { setLoading('host'); }
 };
-app.onhostcontextchanged = context => { if(context.locale){setLocale(context.locale);localizeDOM();syncProjects();syncPicker();review.refresh();showReview(reviewVisible);} if (context.theme) document.documentElement.dataset.theme = context.theme; flowView.refresh(); };
+app.onhostcontextchanged = context => { if(context.locale){setLocale(context.locale);localizeDOM();syncProjects();syncPicker();review.refresh();showReview(reviewVisible);} if (context.theme) document.documentElement.dataset.theme = context.theme; flowView.refresh(); rationaleView.refresh(); updateGeneration(); };
 app.connect().then(async () => {
   setLocale(app.getHostContext()?.locale||navigator.language);localizeDOM();syncProjects();syncPicker();review.refresh();showReview(reviewVisible);
   const theme=app.getHostContext()?.theme; if(theme)document.documentElement.dataset.theme=theme;
@@ -402,7 +467,7 @@ function positionMenu(menu, trigger) {
   menu.style.left = `${Math.max(8,Math.min(rect.left,innerWidth-menu.offsetWidth-8))}px`;
   menu.style.top = `${Math.max(8,Math.min(rect.bottom+4,innerHeight-menu.offsetHeight-8))}px`;
 }
-function closeMenus() { for (const id of ['project-menu','scope-menu','branch-menu']) if ($(id).matches(':popover-open')) $(id).hidePopover(); }
+function closeMenus() { for (const id of ['project-menu','scope-menu','branch-menu','generation-menu']) if ($(id).matches(':popover-open')) $(id).hidePopover(); }
 function showMenu(id, trigger) {
   closeMenus(); $(id).showPopover(); positionMenu($(id),trigger);
 }
@@ -434,6 +499,7 @@ function syncPicker() {
   }
   $('add-count').textContent = counts.add ? `+${counts.add.toLocaleString()}` : '';
   $('remove-count').textContent = counts.remove ? `−${counts.remove.toLocaleString()}` : '';
+  updateGeneration();
   renderTargets();
 }
 function renderTargets() {

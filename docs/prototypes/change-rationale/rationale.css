@@ -1,0 +1,277 @@
+.rationale-demo-label {
+  color: var(--muted);
+  font-size: 11px;
+  padding: 3px 7px;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  white-space: nowrap;
+}
+
+#load > .brand {
+  display: flex;
+  flex: 0 0 auto;
+  gap: 0;
+  margin-right: 0;
+}
+
+#graph-pane #relationship-view .legend {
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px 3px;
+  padding: 6px;
+}
+#relationship-view .legend #graph-summary {
+  display: block;
+  flex: 1 1 auto;
+  min-width: 0;
+  line-height: 24px;
+  white-space: nowrap;
+}
+#relationship-view .graph-layout-actions {
+  flex: 0 0 auto;
+  gap: 3px;
+}
+#relationship-view .graph-layout-actions button {
+  min-height: 24px;
+  padding-inline: 4px;
+}
+#relationship-view .graph-controls { margin: 0 }
+#relationship-view .graph-controls .toolbar-icon { width: 20px; height: 24px }
+#relationship-view .graph-controls #scale { min-width: 28px }
+
+.rationale-panel {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  container: rationale / inline-size;
+}
+
+.rationale-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 12px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--line);
+}
+
+.rationale-toolbar h2 { margin: 0; font-size: 14px; font-weight: 650 }
+.rationale-generation {
+  display: inline-flex;
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+.rationale-generation > button {
+  min-height: 32px;
+  background: #0964ca;
+  color: #fff;
+  border: 0;
+  font-size: 12px;
+  font-weight: 600;
+}
+.rationale-generation > button:first-child { border-radius: 7px 0 0 7px }
+.rationale-generation > button:nth-child(2) {
+  padding-inline: 8px;
+  border-left: 1px solid #ffffff55;
+  border-radius: 0 7px 7px 0;
+}
+.rationale-generation > button:not(:disabled):hover { background: #0855ac }
+.rationale-generation > button:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; z-index: 1 }
+.rationale-generation-menu:popover-open { min-width: 156px; padding: 4px }
+.rationale-generation-menu button { width: 100%; white-space: nowrap; text-align: left }
+.rationale-generation-status {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.rationale-generation-status:empty { display: none }
+#flow-document .flow-generate { display: none !important }
+.rationale-content { min-height: 0; flex: 1; overflow: auto; padding: 12px }
+.rationale-status {
+  color: var(--muted);
+  padding: 8px 12px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--line);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.rationale-status:empty { padding: 0; border: 0 }
+.rationale-empty {
+  padding: 19px 14px;
+  border: 1px dashed var(--wire);
+  border-radius: 9px;
+  background: var(--surface);
+}
+.rationale-empty h3 { margin: 0 0 7px; font-size: 14px }
+.rationale-empty p, .rationale-count { margin: 0; font-size: 12px }
+.rationale-count { margin-bottom: 9px }
+.rationale-card {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  margin: 0 0 8px;
+}
+.rationale-card[open] { border-color: var(--blue); box-shadow: inset 3px 0 var(--blue) }
+.rationale-card-heading {
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 11px 10px;
+  font-weight: 650;
+  list-style: none;
+}
+.rationale-card-heading::-webkit-details-marker { display: none }
+.rationale-card-heading::before {
+  content: '';
+  border-right: 1.5px solid var(--muted);
+  border-bottom: 1.5px solid var(--muted);
+  width: 5px;
+  height: 5px;
+  margin-right: 3px;
+  transform: rotate(-45deg);
+}
+.rationale-card[open] > .rationale-card-heading::before { transform: rotate(45deg) }
+.rationale-kind {
+  margin-left: auto;
+  padding: 2px 6px;
+  border-radius: 4px;
+  font-size: 10px;
+  font-weight: 550;
+}
+.rationale-kind.recorded { color: var(--plus); background: var(--added) }
+.rationale-kind.uncertain { color: var(--amber); background: var(--amber-bg) }
+.rationale-card-body { padding: 0 12px 12px }
+.rationale-card-body > div + div { margin-top: 11px }
+.rationale-card-body h4 { margin: 0 0 3px; color: var(--ink); font-size: 12px }
+.rationale-card-body p { margin: 0; font-size: 12px; line-height: 1.55 }
+.rationale-references { border-block-start: 1px solid var(--line); padding-top: 9px }
+.rationale-reference {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 2px 8px;
+  width: 100%;
+  padding: 5px 6px;
+  text-align: left;
+  color: var(--blue);
+  border: 1px solid transparent;
+  font-size: 12px;
+}
+.rationale-reference:hover { background: var(--blue-bg); border-color: transparent }
+.rationale-reference code { color: var(--muted); font: 10px var(--mono); overflow-wrap: anywhere }
+.rationale-evidence { margin-top: 8px; border-top: 1px solid var(--line); padding-top: 8px }
+.rationale-evidence summary { cursor: pointer; color: var(--blue); font-size: 11px }
+.rationale-evidence p { padding-top: 6px }
+
+.rationale-diff-links {
+  grid-column: 1/-1;
+  min-width: 0;
+  background: var(--bg);
+}
+.rationale-diff-actions {
+  display: flex;
+  justify-content: flex-end;
+  padding: 3px 8px;
+}
+.rationale-diff-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--blue);
+  background: var(--blue-bg);
+  border: 1px solid transparent;
+  border-radius: 5px;
+  font: 550 11px/1.35 -apple-system, system-ui, sans-serif;
+  padding: 3px 7px;
+}
+.rationale-diff-link:hover { border-color: var(--blue) }
+.rationale-diff-link::after {
+  content: '';
+  width: 4px;
+  height: 4px;
+  border: solid currentColor;
+  border-width: 0 1px 1px 0;
+  transform: translateY(-1px) rotate(45deg);
+}
+.rationale-diff-link[aria-expanded=true]::after { transform: translateY(1px) rotate(225deg) }
+.rationale-line-target > .line-number:first-child {
+  box-shadow: inset 3px 0 var(--blue);
+  background: var(--blue-bg);
+}
+.rationale-explanation {
+  margin: 0 8px 4px;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--blue);
+  border-radius: 6px;
+  background: var(--surface);
+  font: 12px/1.5 -apple-system, system-ui, sans-serif;
+}
+.rationale-explanation-heading {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px 8px;
+  margin-bottom: 6px;
+}
+.rationale-explanation-heading h3 { margin: 0; font-size: 13px }
+.rationale-explanation-heading .rationale-kind { margin-left: 0 }
+.rationale-explanation-heading code {
+  margin-left: auto;
+  color: var(--muted);
+  font: 11px var(--mono);
+  overflow-wrap: anywhere;
+}
+.rationale-explanation-copy {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 7px 14px;
+}
+.rationale-explanation h4 { margin: 0 0 2px; color: var(--ink); font-size: 11px }
+.rationale-explanation p { margin: 0 }
+.rationale-explanation-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 7px;
+}
+.rationale-explanation-reference, .rationale-explanation-open {
+  color: var(--blue);
+  border: 1px solid transparent;
+  border-radius: 5px;
+  font-size: 11px;
+  padding: 3px 6px;
+}
+.rationale-explanation-reference { background: var(--blue-bg) }
+.rationale-explanation-open { margin-left: auto }
+.rationale-missing {
+  grid-column: 1/-1;
+  padding: 4px 8px;
+  color: var(--muted);
+  background: var(--bg);
+  font: 11px/1.5 -apple-system, system-ui, sans-serif;
+  text-align: right;
+}
+.flow-diagram g.rationale-current-node > :is(rect, polygon, path) {
+  stroke: var(--blue) !important;
+  stroke-width: 2.5px !important;
+}
+
+@container diff (width < 455px) {
+  .rationale-explanation-copy { grid-template-columns: minmax(0, 1fr) }
+}
+
+@container rationale (width < 225px) {
+  .rationale-toolbar, .rationale-content, .rationale-status { padding-inline: 8px }
+  .rationale-card-body { padding-inline: 9px }
+  .rationale-card-heading { padding-inline: 8px }
+}

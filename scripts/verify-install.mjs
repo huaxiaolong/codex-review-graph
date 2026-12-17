@@ -22,6 +22,6 @@ try{
   const installed=JSON.parse(execFileSync(cli,['plugin','add','review-graph@codex-review-graph','--json'],{env,encoding:'utf8'}));
   assert.equal(installed.version,version);assert.ok(!fs.existsSync(path.join(installed.installedPath,'node_modules')));
   const client=new Client({name:'clean-install-check',version:'1'});
-  try{await client.connect(new StdioClientTransport({command:process.execPath,args:[path.join(installed.installedPath,'dist/server.mjs')],env}));assert.equal((await client.listTools()).tools.length,9);}finally{await client.close();}
-  console.log('PASS clean Git clone, isolated marketplace install, packaged version and nine MCP tools without node_modules');
+  try{await client.connect(new StdioClientTransport({command:process.execPath,args:[path.join(installed.installedPath,'dist/server.mjs')],env}));assert.equal((await client.listTools()).tools.length,12);}finally{await client.close();}
+  console.log('PASS clean Git clone, isolated marketplace install, packaged version and twelve MCP tools without node_modules');
 }finally{fs.rmSync(base,{recursive:true,force:true});}

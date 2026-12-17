@@ -3,15 +3,15 @@ import {mkdir,readFile,writeFile,rename,readdir,stat,rm} from 'node:fs/promises'
 import {join} from 'node:path';
 import {flowSchema} from './flow-document.mjs';
 const key=(root,scope)=>createHash('sha256').update(root+'\0'+scope).digest('hex');
-export function createFlowCache(dir){
+export function createFlowCache(dir,{schema=flowSchema,revisionField='head'}={}){
   return{
     async read(root,scope,head){
       try{
         const path=join(dir,key(root,scope)+'.json');
         if((await stat(path)).size>200000)return null;
         const entry=JSON.parse(await readFile(path,'utf8'));
-        if(entry.root!==root||entry.scope!==scope||typeof entry.head!=='string'||typeof entry.instruction!=='string'||typeof entry.prompt!=='string'||!Number.isFinite(entry.generatedAt))return null;
-        return {...entry,document:flowSchema.parse(entry.document),stale:entry.head!==head};
+        if(entry.root!==root||entry.scope!==scope||typeof entry[revisionField]!=='string'||typeof entry.instruction!=='string'||typeof entry.prompt!=='string'||!Number.isFinite(entry.generatedAt))return null;
+        return {...entry,document:schema.parse(entry.document),stale:entry[revisionField]!==head};
       }catch{return null;}
     },
     async write(entry){

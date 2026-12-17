@@ -1,11 +1,11 @@
 {
   "name": "codex-review-graph",
-  "version": "0.6.3",
+  "version": "0.7.0",
   "private": true,
   "type": "module",
   "scripts": {
     "build": "node scripts/build.mjs",
-    "test": "node test/check.mjs && node test/targets.mjs && node test/review.mjs && node test/editor.mjs && node test/highlight.mjs && node test/editor-settings.mjs && node test/graph-layout.mjs && node test/workspace.mjs && node test/swift-references.mjs && node test/flow-document.mjs && node test/flow-layout.mjs && node test/flow-wait.mjs && node test/flow-cache.mjs && node test/mermaid-flow.mjs && node test/flow-diff.mjs && node test/i18n.mjs && node test/submission.mjs",
+    "test": "node test/check.mjs && node test/targets.mjs && node test/review.mjs && node test/editor.mjs && node test/highlight.mjs && node test/editor-settings.mjs && node test/graph-layout.mjs && node test/workspace.mjs && node test/swift-references.mjs && node test/flow-document.mjs && node test/rationale-document.mjs && node test/flow-layout.mjs && node test/flow-wait.mjs && node test/flow-cache.mjs && node test/mermaid-flow.mjs && node test/flow-diff.mjs && node test/i18n.mjs && node test/submission.mjs",
     "preview": "node scripts/preview.mjs",
     "submission:check": "node scripts/submission.mjs",
     "package:draft": "node scripts/package.mjs --draft",

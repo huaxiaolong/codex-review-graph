@@ -2,6 +2,7 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { readFile, realpath, lstat } from 'node:fs/promises';
 import { isAbsolute, relative, resolve, extname } from 'node:path';
+import { createHash } from 'node:crypto';
 import { analyze, SOURCE_EXT, IGNORED_DIRS, MAX_FILES, MAX_FILE_BYTES, MAX_TOTAL_BYTES } from './vendor/analyze-core.mjs';
 
 const run = promisify(execFile);
@@ -180,6 +181,11 @@ export async function buildGraph({ root, scope = 'unstaged' }) {
     graph.patches[node.id] = { text, error, fullContext: !error };
   }
   graph.scope = scope; graph.scopeLabel = label; graph.revision = revision;
+  const snapshot = createHash('sha256').update(JSON.stringify([root, scope, revision]));
+  for (const path of Object.keys(graph.patches).sort()) {
+    snapshot.update(JSON.stringify([path, changed.get(path), graph.patches[path]]));
+  }
+  graph.snapshotId = snapshot.digest('hex');
   graph.scan = { filesIndexed: count, bytesRead: bytes, truncated: warnings.length > 0 };
   graph.warnings.push(...warnings);
   return graph;

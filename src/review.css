@@ -139,8 +139,6 @@ footer p { font-size:11px }
 .file-entry .file-stats { font-size:11px; gap:4px }
 .flow-panel { padding:0; gap:0 }
 .flow-toolbar { background:var(--surface); padding:9px 12px; border-bottom:1px solid var(--line); flex-wrap:wrap }
-.flow-toolbar .flow-generate { background:#0964ca; border-radius:8px }
-.flow-toolbar .flow-generate:hover { background:#0855ac }
 .flow-side h3 { text-align:center; color:var(--ink); font-size:13px; line-height:16px; padding:6px 8px; background:transparent }
 .flow-diagram rect { rx:8px }
 .flow-debug { border-top:1px solid var(--line); padding:12px; background:var(--surface); color:var(--muted) }
@@ -201,3 +199,76 @@ footer p { font-size:11px }
   .flow-diagram marker path { fill:context-stroke !important }
 }
 .flow-diagram .edgeLabel text { paint-order:stroke; stroke:var(--bg); stroke-width:5px; stroke-linejoin:round }
+
+/* Review materials share the current scope and the diff. */
+#load > .brand { display:flex; flex:0 0 auto; gap:0; margin-right:0 }
+#graph-pane #relationship-view .legend { align-items:center; justify-content:flex-end; gap:4px 3px; padding:6px }
+#relationship-view .legend #graph-summary { display:block; flex:1 1 auto; min-width:0; line-height:24px; white-space:nowrap }
+#relationship-view .graph-layout-actions { flex:0 0 auto; gap:3px }
+#relationship-view .graph-layout-actions button { min-height:24px; padding-inline:4px }
+#relationship-view .graph-controls { margin:0 }
+#relationship-view .graph-controls .toolbar-icon { width:20px; height:24px }
+#relationship-view .graph-controls #scale { min-width:28px }
+
+#generation-control { display:inline-flex; flex:0 0 auto; margin-left:2px; white-space:nowrap }
+#generation-control > button {
+  min-height:32px; background:#0964ca; color:white; border:0; font-size:12px; font-weight:600
+}
+#generate-materials { border-radius:7px 0 0 7px }
+#generation-control #generation-options { display:grid; place-items:center; padding-inline:7px; border-left:1px solid #ffffff55; border-radius:0 7px 7px 0 }
+#generation-options .chevron { color:inherit }
+#generation-control > button:not(:disabled):hover { background:#0855ac }
+#generation-control > button:focus-visible { outline-offset:2px; z-index:1 }
+#generation-menu:popover-open { min-width:160px }
+#generation-menu button { width:100%; text-align:left; white-space:nowrap }
+#generation-state { display:flex; align-items:center; gap:4px; min-width:0 }
+#generation-status { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--muted); font-size:11px }
+#generation-state button { font-size:11px; padding:4px 6px; white-space:nowrap }
+#generation-state:has(output:empty):not(:has(button:not([hidden]))) { display:none }
+@media(max-width:700px) {
+  #generation-control > button { padding-inline:6px; font-size:11px }
+  #generation-status { max-width:85px }
+}
+
+#rationale-document { min-height:0; flex:1; overflow:auto; padding:10px }
+.rationale-list-status { padding:0 4px }
+.rationale-card { background:var(--surface); border:1px solid var(--line); border-radius:8px; margin-bottom:8px }
+.rationale-card[open] { border-color:var(--blue); box-shadow:inset 3px 0 var(--blue) }
+.rationale-card-heading { display:flex; align-items:center; gap:6px; cursor:pointer; padding:9px 10px; overflow-wrap:anywhere; list-style:none }
+.rationale-card-heading::-webkit-details-marker { display:none }
+.rationale-card-heading::before { content:'›'; color:var(--muted) }
+.rationale-card[open] > .rationale-card-heading::before { transform:rotate(90deg) }
+.rationale-card-heading > strong { flex:1 }
+.rationale-card-body { padding:0 10px 10px; font-size:12px }
+.rationale-card-body > * + * { margin-top:9px }
+.rationale-kind { flex:0 0 auto; padding:2px 6px; border-radius:4px; font-size:10px; color:var(--amber); background:var(--amber-bg) }
+.rationale-kind.recorded { color:var(--plus); background:var(--added) }
+.rationale-section h4 { margin:0 0 2px; font-size:11px }
+.rationale-section p { margin:0; overflow-wrap:anywhere }
+.rationale-evidence summary { color:var(--blue); cursor:pointer }
+.rationale-evidence p { overflow-wrap:anywhere; white-space:pre-wrap }
+.rationale-reference {
+  display:flex; width:100%; flex-wrap:wrap; justify-content:space-between; gap:3px 8px;
+  padding:4px 6px; text-align:left; color:var(--blue); border:1px solid transparent; font-size:11px
+}
+.rationale-reference:hover { background:var(--blue-bg); border-color:transparent }
+.rationale-reference code { overflow-wrap:anywhere; font:11px var(--mono); color:var(--muted) }
+.rationale-disclosure { grid-column:1/-1; min-width:0; background:var(--bg); font:12px/1.5 -apple-system,system-ui,sans-serif }
+.rationale-disclosure-controls { display:flex; justify-content:flex-end; padding:3px 8px }
+.rationale-disclosure-toggle { color:var(--blue); background:var(--blue-bg); padding:3px 7px; font-size:11px; border-color:transparent }
+.rationale-disclosure-toggle::after { content:'⌄'; margin-inline-start:4px }
+.rationale-disclosure-toggle[aria-expanded=true]::after { display:inline-block; transform:rotate(180deg) }
+.rationale-explanation { margin:0 8px 4px; padding:8px 10px; background:var(--surface); border:1px solid var(--line); border-left:3px solid var(--blue); border-radius:6px }
+.rationale-explanation-heading { display:flex; align-items:center; flex-wrap:wrap; gap:5px 8px; margin-bottom:6px }
+.rationale-explanation-heading h3 { margin:0; font-size:13px }
+.rationale-explanation-heading code { margin-left:auto; color:var(--muted); font:11px var(--mono); overflow-wrap:anywhere }
+.rationale-explanation-copy { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px 14px }
+.rationale-explanation-actions { display:flex; flex-wrap:wrap; margin-top:7px; gap:4px }
+.rationale-explanation-actions button { color:var(--blue); border:1px solid transparent; padding:3px 6px; font-size:11px }
+.rationale-code-link { background:var(--blue-bg) }
+.rationale-open-card { margin-left:auto }
+.rationale-target > .line-number:first-child { box-shadow:inset 3px 0 var(--blue); background:var(--blue-bg) }
+.rationale-missing { grid-column:1/-1; padding:4px 8px; color:var(--muted); background:var(--bg); text-align:right; font:11px/1.5 -apple-system,system-ui,sans-serif }
+@container diff (width < 455px) {
+  .rationale-explanation-copy { grid-template-columns:minmax(0,1fr) }
+}

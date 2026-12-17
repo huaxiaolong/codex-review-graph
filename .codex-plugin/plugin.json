@@ -1,7 +1,7 @@
 {
   "name": "review-graph",
-  "version": "0.6.3",
-  "description": "File relationships, AI flowcharts, and read-only code diffs in one resizable panel.",
+  "version": "0.7.0",
+  "description": "File relationships, flowcharts, change rationales, and read-only diffs in one review panel.",
   "author": {
     "name": "huaxiaolong"
   },
@@ -15,13 +15,14 @@
     "capabilities": [
       "File relationships",
       "Read-only diffs",
-      "AI flowcharts"
+      "AI flowcharts",
+      "Change rationales"
     ],
     "defaultPrompt": [
       "Show file relationships for the current unstaged changes",
       "Generate a flowchart comparing before and after these changes"
     ],
-    "longDescription": "Inspect changed-file relationships, read-only code diffs, and AI flowcharts in a resizable Codex desktop panel. Select a local Git repository and a commit, branch, or working-tree scope. Navigate from a graph step to its code range, compare before/after flows, and review changes with line wrapping, file folding, and a searchable file list. Flowchart generation uses the current conversation; rendering and structural comparison run locally. Cached results can be restored without another model request. Static references and AI output may be incomplete or incorrect, and label rewrites can appear as changes. This is a custom review UI with no editing, staging, reverting, or comments. It requires a local desktop environment; editor launching supports macOS. Independent project by huaxiaolong, not made or endorsed by OpenAI.",
+    "longDescription": "Inspect changed-file relationships, read-only diffs, AI flowcharts, and change rationales in a resizable Codex desktop panel. Select a local Git repository and a commit, branch, or working-tree scope. One request in the current conversation can generate both a flowchart and code-linked change rationales. Navigate from graph steps to code ranges, compare before and after flows, and open a rationale beside its diff. The diff supports line wrapping, file folding, and a searchable file list. Rendering and structural comparison run locally. Cached results can be restored without another model request. Static references and AI output may be incomplete or incorrect, and label rewrites can appear as changes. This is a custom read-only review UI for a local desktop environment. Editor launching supports macOS. Independent project by huaxiaolong, not made or endorsed by OpenAI.",
     "developerName": "huaxiaolong",
     "logo": "./assets/logo.svg",
     "composerIcon": "./assets/composer.svg",

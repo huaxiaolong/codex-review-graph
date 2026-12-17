@@ -22,6 +22,8 @@ npm run preview
 
 The preview at `http://127.0.0.1:4318` uses disposable repositories and simulated model results. Add `?locale=en-US` or `?locale=zh-CN` to check the UI language. Screenshots in the user guides come from this preview, not the native desktop shell.
 
+Run `npm run preview -- --change-rationale` for the storefront fixture at `http://127.0.0.1:4323`. It exercises the bundled plugin UI with simulated model results for both materials.
+
 ## Architecture
 
 - `.codex-plugin/plugin.json`: plugin metadata and bundled components.
@@ -44,15 +46,18 @@ One skill: [`review-graph`](../skills/review-graph/SKILL.md). One local MCP serv
 | `get_workspace` | App | List local projects and the default directory |
 | `list_targets` | App | List commits and known branch references |
 | `open_in_editor` | App | Open a working-tree file with the configured editor |
-| `prepare_flow` | App | Capture a snapshot and create a flowchart request |
-| `get_flow_request` | Model and app | Read request metadata or an immutable file diff |
+| `prepare_flow` | App | Capture one snapshot for a flowchart, change rationales, or both |
+| `get_flow_request` | Model and app | Read the requested mode, request metadata, or an immutable file diff |
 | `submit_flow` | Model and app | Validate and return a flowchart result |
 | `get_flow` | App | Poll a pending result |
 | `get_cached_flow` | App | Restore a completed result |
+| `submit_reasons` | Model | Validate and return change rationales for the same request |
+| `get_reasons` | App | Poll the rationale result independently of the flowchart |
+| `get_cached_reasons` | App | Restore rationales for the exact diff snapshot |
 
 ## Cache and boundaries
 
-Completed results are stored at `$CODEX_HOME/storages/review-graph-flows` (default `~/.codex/storages/review-graph-flows`), one result per repository/scope, up to twenty entries. New cache directories/files use modes 0700/0600. HEAD changes mark the result outdated; the public bridge does not provide a conversation digest. Requests expire after thirty minutes; up to eight snapshots can remain in process memory until eviction, access, or restart. Restarting clears pending requests. Cache write failures do not prevent result display.
+Completed results are stored under `$CODEX_HOME/storages` (default `~/.codex/storages`) in `review-graph-flows` and `review-graph-rationales`. Each cache retains up to twenty repository/scope entries. New directories and files use modes 0700 and 0600. A diff change marks saved materials outdated, including edits that leave HEAD unchanged. Older flowchart entries use HEAD until regenerated. Requests expire after thirty minutes. Up to eight snapshots remain in process memory, and a restart clears pending requests. Cache write failures do not prevent result display.
 
 Source scans and diffs have size limits and show warnings when reached. Repository reads are not atomic against concurrent edits. No remote Git fetch is performed. Editor launching supports macOS and opens current working-tree content rather than a historical snapshot.
 

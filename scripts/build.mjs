@@ -3,6 +3,9 @@ import components from 'prismjs/components.js';
 import getLoader from 'prismjs/dependencies.js';
 import {resolve} from 'node:path';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
+const manifest=JSON.parse(await readFile('.codex-plugin/plugin.json','utf8'));
+const pkg=JSON.parse(await readFile('package.json','utf8'));
+if(manifest.version!==pkg.version)throw Error('Plugin and npm package versions must match.');
 await mkdir('dist', { recursive: true });
 const languages=Object.keys(components.languages).filter(id=>id!=='meta');
 const ordered=[];getLoader(components,languages,[]).load(id=>ordered.push(id));
@@ -18,6 +21,7 @@ const logo=await readFile('assets/logo.svg','utf8');
 const reviewStyles=await readFile('src/review.css','utf8');
 const html = (await readFile('src/app.html', 'utf8'))
   .replace('<!-- LOGO -->',()=>logo)
+  .replace('<!-- VERSION -->',()=>manifest.version)
   .replace('/* REVIEW_STYLES */',()=>reviewStyles)
   .replace('/* MERMAID_SCRIPT */',()=>mermaidScript.replaceAll('</script','<\\/script')).replace('/* APP_SCRIPT */', () => app.outputFiles.find(file=>file.path.endsWith('.js')).text.replaceAll('</script', '<\\/script'));
 const styledHtml=html.replace('/* UI_STYLES */',()=>(app.outputFiles.find(file=>file.path.endsWith('.css'))?.text||'').replace(/@theme static\s*\{/g,':root{'));
