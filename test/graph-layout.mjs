@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {layoutGraph,graphMetrics,connectorPath,visibleGraphEdges,GRAPH_OVERVIEW_EDGE_LIMIT} from '../src/graph-layout.mjs';
+import {layoutGraph,graphMetrics,connectorPath,graphView,GRAPH_OVERVIEW_EDGE_LIMIT} from '../src/graph-layout.mjs';
 const nodes=Array.from({length:4},(_,i)=>({id:'file'+i,component:'group'+i,degree:0}));
 const isolated=layoutGraph(nodes);
 assert.equal(isolated.width,272,'four separate components must occupy one column, not three');
@@ -41,8 +41,20 @@ const overview = Array.from({length:GRAPH_OVERVIEW_EDGE_LIMIT}, (_, i) => ({from
 const incoming = {from:'caller',to:'selected'};
 const outgoing = {from:'selected',to:'dependency'};
 const edges = [...overview,incoming,outgoing,{from:'caller',to:'dependency'}];
-assert.deepEqual(visibleGraphEdges(edges), overview);
-assert.deepEqual(visibleGraphEdges(edges,'selected'), [incoming,outgoing]);
-assert.deepEqual(visibleGraphEdges(edges,'isolated'), []);
-assert.deepEqual(visibleGraphEdges(edges,''), overview);
-console.log('PASS focus includes both directions beyond the overview limit and restores the overview');
+const graph = {
+  nodes:['other','caller','dependency','selected','isolated'].map((id,i)=>({id,component:i,degree:5-i})),
+  edges,
+};
+assert.deepEqual(graphView(graph), {nodes:graph.nodes,edges:overview});
+const focus = graphView(graph,'selected');
+assert.deepEqual(focus.edges, [incoming,outgoing]);
+assert.deepEqual(focus.nodes.map(node=>node.id), ['caller','dependency','selected']);
+assert.deepEqual(graphView(graph,'isolated'), {nodes:[graph.nodes.at(-1)],edges:[]});
+const focusedNarrow = layoutGraph(focus.nodes,210,'selected');
+assert.deepEqual([...focusedNarrow.positions.keys()], ['selected','caller','dependency']);
+assert.deepEqual([...focusedNarrow.positions.values()].map(point=>point.y), [24,120,216]);
+const focusedWide = layoutGraph(focus.nodes,900,'selected');
+assert.equal(focusedWide.height,122);
+assert.ok(focusedWide.height < layoutGraph(graph.nodes,900).height);
+assert.deepEqual(graphView(graph), {nodes:graph.nodes,edges:overview});
+console.log('PASS focus hides unrelated files and edges, keeps direct references beyond the overview limit, and compacts the layout');

@@ -1,8 +1,14 @@
 export const GRAPH_OVERVIEW_EDGE_LIMIT = 600;
 
-export function visibleGraphEdges(edges, focusedPath) {
-  if (focusedPath) return edges.filter(({from,to}) => from === focusedPath || to === focusedPath);
-  return edges.slice(0, GRAPH_OVERVIEW_EDGE_LIMIT);
+export function graphView({nodes,edges}, focusedPath) {
+  if (!focusedPath) return {nodes, edges:edges.slice(0, GRAPH_OVERVIEW_EDGE_LIMIT)};
+  const directEdges = edges.filter(({from,to}) => from === focusedPath || to === focusedPath);
+  const paths = new Set([focusedPath]);
+  for (const {from,to} of directEdges) {
+    paths.add(from);
+    paths.add(to);
+  }
+  return {nodes:nodes.filter(node => paths.has(node.id)), edges:directEdges};
 }
 
 export function graphMetrics(width) {
@@ -31,17 +37,20 @@ export function connectorPath(a,b,{nodeWidth,inset,stride}) {
   return `M${x1},${y1} C${x1+side*40},${y1} ${x2-side*40},${y2} ${x2},${y2}`;
 }
 
-export function layoutGraph(nodes, availableWidth=Infinity) {
+export function layoutGraph(nodes, availableWidth=Infinity, focusedPath) {
   const {columns,inset,stride,nodeWidth}=graphMetrics(availableWidth);
   const groups=new Map(),positions=new Map();
   for(const node of nodes) {
-    const key=node.component??node.id;
+    const key=focusedPath || (node.component??node.id);
     if(!groups.has(key))groups.set(key,[]);
     groups.get(key).push(node);
   }
   let y=24,width=0,height=0;
   for(const group of groups.values()) {
-    group.sort((a,b)=>b.degree-a.degree||a.id.localeCompare(b.id));
+    group.sort((a,b)=>{
+      const focusOrder = Number(b.id === focusedPath) - Number(a.id === focusedPath);
+      return focusOrder || b.degree-a.degree || a.id.localeCompare(b.id);
+    });
     group.forEach((node,i)=>{
       const point={x:inset+i%columns*280,y:y+Math.floor(i/columns)*stride};positions.set(node.id,point);
       width=Math.max(width,point.x+nodeWidth+inset);height=Math.max(height,point.y+74+24);

@@ -91,7 +91,6 @@ progress::-webkit-progress-value { background:var(--blue) }
 .change-kind[data-kind=A] { color:var(--plus); background:var(--added) }
 .change-kind[data-kind=D] { color:var(--minus); background:var(--removed) }
 #canvas .isolated { border-color:var(--line) }
-#canvas .unrelated { background:var(--bg); border-color:var(--line); box-shadow:none }
 #canvas .node:hover { border-color:var(--blue) }
 #canvas .node[aria-current=true] {
   border-color:var(--blue); box-shadow:0 0 0 1px var(--blue),0 0 0 5px color-mix(in srgb,var(--blue) 10%,transparent)

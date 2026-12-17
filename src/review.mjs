@@ -177,7 +177,6 @@ export function createReview({onSelect,onStatus,onOpenEditor}) {
     const label=t(`已审阅 ${reviewed.size}/${nodes.length}`);
     progress.setAttribute('aria-label',label);
     $('review-count').textContent=label;
-    $('graph-summary').textContent=t(`${nodes.length} 个文件 · ${graph?.edges.length||0} 条引用`);
     $('review-banner').hidden=!large||!nodes.length;
     $('review-banner-label').textContent=t(`此差异较大，每次显示一个文件 · ${Math.max(0,nodes.findIndex(n=>n.id===selected))+1}/${nodes.length}`);
     const index=nodes.findIndex(node=>node.id===selected);
