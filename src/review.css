@@ -62,11 +62,13 @@ progress::-webkit-progress-value { background:var(--blue) }
 .feature-tabs [aria-selected=true] { background:transparent; color:var(--blue); border-color:var(--blue) }
 #relationship-view .legend {
   order:1; border-top:1px solid var(--line); padding:7px 12px;
-  font:11px -apple-system,system-ui,sans-serif; background:var(--surface)
+  font:11px -apple-system,system-ui,sans-serif; background:var(--surface);
+  flex-wrap:wrap; justify-content:center; gap:4px 8px
 }
-#relationship-view #graph-summary { display:block; overflow:hidden; text-overflow:ellipsis }
-#restore-graph { flex-shrink:0; padding:4px 8px; min-height:26px }
-#restore-graph:disabled { cursor:default }
+#relationship-view #graph-summary { display:block; flex:1 1 0; overflow:hidden; text-overflow:ellipsis }
+.graph-layout-actions { display:flex; flex-wrap:wrap; justify-content:center; gap:4px; min-width:0 }
+.graph-layout-actions button { padding:4px 8px; min-height:26px }
+.graph-layout-actions button:disabled { cursor:default }
 .graph-controls { margin-left:auto }
 .graph-controls .toolbar-icon { width:26px; height:26px }
 .graph-controls #scale { display:block; min-width:35px; font-size:11px }
@@ -156,7 +158,6 @@ footer p { font-size:11px }
 @container graph (width < 218px) {
   .feature-tabs { flex-direction:column; gap:0 }
   .feature-tabs button { height:31px; white-space:normal }
-  #relationship-view .legend { flex-wrap:wrap; justify-content:center; gap:4px }
 }
 @container diff (width < 340px) {
   .file-header { flex-wrap:wrap; padding:0 3px }

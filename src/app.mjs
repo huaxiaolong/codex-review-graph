@@ -79,7 +79,8 @@ let currentBranch = 'HEAD', graphRequest = 0;
 let comparisonBranch = '', comparisonRoot = '';
 let targetRequest = 0, targetOffset = 0, targetRoot = '', targetKind = '';
 let graph, zoom = 1, width = 0, height = 0;
-let graphFocused = false, overviewViewport;
+let graphFocus = '';
+const graphHistory = [];
 const svgNS = 'http://www.w3.org/2000/svg';
 for (const [id,name] of [['refresh','refresh'],['in','plus'],['out','minus'],['fit','fit']]) $(id).replaceChildren(icon(name));
 for (const chevron of document.querySelectorAll('.pill .chevron')) chevron.replaceWith(icon('down','chevron'));
@@ -100,15 +101,24 @@ $('review-toggle').onclick=()=>showReview(!reviewVisible);showReview(true);
 const flowView=createFlowView({app,onSnapshot:render,onSelect:(path,side,line,endLine)=>{showReview(true);review.selectAnchor(path,side,line,endLine);}});
 $('relationship-tab').onclick=()=>{ $('relationship-view').hidden=false;$('flow-document').hidden=true;$('relationship-tab').setAttribute('aria-selected','true');$('flow-tab').setAttribute('aria-selected','false');if(graph?.nodes.length)drawGraph();};
 $('flow-tab').onclick=()=>{ $('relationship-view').hidden=true;$('flow-document').hidden=false;$('relationship-tab').setAttribute('aria-selected','false');$('flow-tab').setAttribute('aria-selected','true');flowView.refresh();};
-$('restore-graph').onclick = () => {
-  graphFocused = false;
+$('focus-graph').onclick = () => {
+  const viewport = $('viewport');
+  graphHistory.push({path:graphFocus, zoom, left:viewport.scrollLeft, top:viewport.scrollTop});
+  graphFocus = $('diff-title').textContent;
   drawGraph();
-  if (overviewViewport) {
-    scale(overviewViewport.zoom,0);
-    $('viewport').scrollTo(overviewViewport.left, overviewViewport.top);
-    overviewViewport = undefined;
-  }
 };
+$('back-graph').onclick = () => restoreGraphLayout(graphHistory.pop());
+$('restore-graph').onclick = () => {
+  const overview = graphHistory[0];
+  graphHistory.length = 0;
+  restoreGraphLayout(overview);
+};
+function restoreGraphLayout(view) {
+  graphFocus = view.path;
+  drawGraph();
+  scale(view.zoom,0);
+  $('viewport').scrollTo(view.left,view.top);
+}
 function svg(tag, attrs) {
   const element = document.createElementNS(svgNS, tag);
   for (const [key, value] of Object.entries(attrs)) element.setAttribute(key, String(value));
@@ -176,8 +186,9 @@ function render(value) {
   const selectedRef = graph.scope.includes(':') ? graph.scope.slice(graph.scope.indexOf(':') + 1) : '';
   if (selectedRef && targetRoot === graph.root && targetKind === $('range').value) $('ref').value = selectedRef;
   else loadTargets(false, selectedRef);
-  graphFocused = false;
-  overviewViewport = undefined;
+  graphFocus = '';
+  graphHistory.length = 0;
+  $('back-graph').hidden = true;
   $('restore-graph').disabled = true;
   $('canvas').replaceChildren();
   review.setGraph(graph);
@@ -186,6 +197,7 @@ function render(value) {
   $('warnings').textContent = graph.warnings.join(' ');
   $('status').textContent = '';
   if (!graph.nodes.length) {
+    $('focus-graph').disabled = true;
     $('graph-summary').textContent = '';
     $('details').textContent = '';
     const empty = document.createElement('div'); empty.className = 'empty';
@@ -197,12 +209,11 @@ function render(value) {
 }
 function drawGraph() {
   const path = $('diff-title').textContent;
-  const focusedPath = graphFocused ? path : '';
-  const {nodes,edges} = graphView(graph, focusedPath);
+  const {nodes,edges} = graphView(graph, graphFocus);
   const viewportWidth = $('viewport').clientWidth;
   const metrics=graphMetrics(viewportWidth);
   $('canvas').style.setProperty('--node-width',metrics.nodeWidth+'px');
-  const layout=layoutGraph(nodes,viewportWidth,focusedPath),positions=layout.positions;
+  const layout=layoutGraph(nodes,viewportWidth,graphFocus),positions=layout.positions;
   const keyboardPath = document.activeElement?.closest('#canvas .node')?.dataset.path;
   $('canvas').replaceChildren();
   width=layout.width;height=layout.height;
@@ -220,7 +231,7 @@ function drawGraph() {
     if (!a || !b) continue;
     lines.append(svg('path',{d:connectorPath(a,b,metrics),'data-from':from,'data-to':to}));
   }
-  const degree = new Set((focusedPath ? edges : graph.edges).flatMap(e => [e.from, e.to]));
+  const degree = new Set((graphFocus ? edges : graph.edges).flatMap(e => [e.from, e.to]));
   $('canvas').append(lines);
   for (const node of nodes) {
     const button = document.createElement('button'); const pos = positions.get(node.id);
@@ -239,10 +250,11 @@ function drawGraph() {
     $('canvas').append(button);
     if (node.id === keyboardPath) button.focus({preventScroll:true});
   }
-  $('restore-graph').disabled = !focusedPath;
-  $('graph-summary').textContent = t(`${nodes.length} 个文件 · ${focusedPath ? edges.length : graph.edges.length} 条引用`);
+  $('back-graph').hidden = graphHistory.length < 2;
+  $('restore-graph').disabled = !graphFocus;
+  $('graph-summary').textContent = t(`${nodes.length} 个文件 · ${graphFocus ? edges.length : graph.edges.length} 条引用`);
   const warnings = [...graph.warnings];
-  if (!focusedPath && graph.edges.length > GRAPH_OVERVIEW_EDGE_LIMIT) {
+  if (!graphFocus && graph.edges.length > GRAPH_OVERVIEW_EDGE_LIMIT) {
     warnings.push(t(`全图显示前 ${GRAPH_OVERVIEW_EDGE_LIMIT} 条引用，共 ${graph.edges.length} 条。`));
   }
   $('warnings').textContent = warnings.join(' ');
@@ -250,6 +262,7 @@ function drawGraph() {
   fitGraph();
 }
 function highlightGraph(path) {
+  $('focus-graph').disabled = !path || path === graphFocus;
   for (const button of $('canvas').querySelectorAll('.node')) {
     button.setAttribute('aria-current', String(button.dataset.path === path));
   }
@@ -260,19 +273,13 @@ function highlightGraph(path) {
   }
 }
 function selectGraphFile(path) {
-  if (graphFocused && !$('relationship-view').hidden) drawGraph();
-  else highlightGraph(path);
+  highlightGraph(path);
   const active=$('canvas').querySelector('[aria-current=true]');
-  if (active && !$('relationship-view').hidden) active.scrollIntoView({block:'nearest',inline:'nearest'});
+  if (active && !graphFocus && !$('relationship-view').hidden) active.scrollIntoView({block:'nearest',inline:'nearest'});
   $('details').textContent = path ? t(`${path} · 变更文件内：引用 ${graph.edges.filter(e => e.from === path).length} 个文件 · 被 ${graph.edges.filter(e => e.to === path).length} 个文件引用`) : t('没有可显示的文件。');
 }
 function openReview(path) {
   if (!reviewVisible) showReview(true);
-  if (!graphFocused) {
-    const viewport = $('viewport');
-    overviewViewport = {zoom, left:viewport.scrollLeft, top:viewport.scrollTop};
-  }
-  graphFocused = true;
   review.select(path);
 }
 async function loadTargets(append = false, selected = '') {
@@ -346,7 +353,7 @@ $('out').onclick = () => scale(zoom - .1);
 function fitGraph(minimumHeightScale=.75) {
   const viewport=$('viewport');
   if(!graph?.nodes.length||!width||!viewport.clientWidth)return;
-  const heightScale = graphFocused ? Math.max(minimumHeightScale, viewport.clientHeight/height) : 1;
+  const heightScale = graphFocus ? Math.max(minimumHeightScale, viewport.clientHeight/height) : 1;
   scale(Math.min(1,viewport.clientWidth/width,heightScale),0);
   viewport.scrollTo(0,0);
 }
