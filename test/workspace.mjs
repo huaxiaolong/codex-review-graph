@@ -31,15 +31,34 @@ try {
  assert.equal((await workspaceInfo(async()=>({roots:[{uri:pathToFileURL(first).href},{uri:pathToFileURL(second).href}]}),home)).defaultRoot,second,'current selected project disambiguates supplied roots');
  projects.d.rootPaths.push(first,join(home,'missing'));await save(state);
  assert.equal((await workspaceInfo(undefined,home)).projects.length,4,'duplicate and missing directories must not add choices');
+ const owner='current-owner',ownerActive=`electron-owner-value:active-workspace-roots:${owner}`;
+ const scoped={...state,'electron-renderer-content-owner':owner,
+  [ownerActive]:[first],'electron-owner-value:active-workspace-roots:other-owner':[third],
+  [`electron-owner-value:selected-project:${owner}`]:{type:'local',projectId:'b'},
+ };
+ await save(scoped);
+ const roots=(...paths)=>async()=>({roots:paths.map(path=>({uri:pathToFileURL(path).href}))});
+ assert.equal(await workspaceRoot(undefined,home),first,'the current desktop workspace wins over a different sidebar selection');
+ assert.equal(await workspaceRoot(roots(second),home),second,'a single MCP root still wins over owner-scoped state');
+ assert.equal(await workspaceRoot(roots(first,second),home),first,'the active workspace disambiguates MCP roots');
+ assert.equal(await workspaceRoot(roots(second,third),home),'','a desktop project outside the MCP roots must not be selected');
+ await save({...scoped,[ownerActive]:[]});
+ assert.equal(await workspaceRoot(undefined,home),'','an empty current workspace must not reuse stale selections');
+ await save({'electron-renderer-content-owner':owner,[ownerActive]:[second],
+  [`electron-owner-value:electron-saved-workspace-roots:${owner}`]:[first]});
+ assert.deepEqual((await workspaceInfo(undefined,home)).projects.map(project=>project.path),[first,second]);
  state['selected-project'].projectId='a';await save(state);
  const client=new Client({name:'workspace-check',version:'1'}, {capabilities:{}});
  const transport=new StdioClientTransport({command:process.execPath,args:[resolve('dist/server.mjs')],env:{...process.env,CODEX_HOME:home}});
  try {
   await client.connect(transport);
-  assert.equal((await client.callTool({name:'show_graph',arguments:{}})).structuredContent.defaultRoot,first);
+  const unavailable=await client.callTool({name:'show_graph',arguments:{}});
+  assert.equal(unavailable.structuredContent.ready,false);
+  assert.equal(unavailable.structuredContent.defaultRoot,first);
+  assert.match(unavailable.structuredContent.warning,/not a Git repository/i,'a detected directory without Git still opens setup');
   assert.equal((await client.callTool({name:'get_workspace',arguments:{}})).structuredContent.defaultRoot,first);
   assert.equal((await client.callTool({name:'get_workspace',arguments:{}})).structuredContent.projects.length,4);
-  state['selected-project'].projectId='b';state['active-workspace-roots']=[second];await save(state);
+  await save({...scoped,[ownerActive]:[second]});
   assert.equal((await client.callTool({name:'get_workspace',arguments:{}})).structuredContent.defaultRoot,second,'reopening must use fresh workspace state');
  }finally{await client.close();}
  console.log('PASS workspace defaults: MCP priority, desktop fallback, empty/multiple/invalid paths and fresh state through MCP');

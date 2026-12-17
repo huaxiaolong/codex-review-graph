@@ -3,7 +3,7 @@ name: review-graph
 description: Open Codex Review Graph in the conversation's right tool panel to inspect file relationships, AI flowcharts, and read-only code diffs.
 ---
 
-Use `show_graph` to open the tool. Without a repository, open setup. When the user specifies a repository, pass its absolute `root` and requested `scope`: `unstaged` (default), `staged`, `uncommitted`, `commit:<sha>`, or `branch:<ref>`.
+Use `show_graph` to open the tool. With no explicit repository, it loads the current workspace when it can identify one and opens setup otherwise. When the user specifies a repository, pass its absolute `root` and requested `scope`: `unstaged` (default), `staged`, `uncommitted`, `commit:<sha>`, or `branch:<ref>`.
 
 The tool uses a conversation-level right-panel entrypoint. Its graph, flowcharts, and diffs share one plugin view. Users can select a local project or enter a directory and change the review scope without invoking the model. A unique MCP root takes precedence for the default directory; local desktop project state provides a fallback. Do not use the plugin installation directory as the repository.
 

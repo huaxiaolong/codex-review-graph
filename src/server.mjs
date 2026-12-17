@@ -27,25 +27,30 @@ server.registerResource('review-graph', uri, { mimeType: 'text/html;profile=mcp-
 }));
 registerTool('show_graph', {
   title: 'Codex 审图',
-  description: 'Open the file relationship review tool. With root, returns a local Git snapshot with graph and read-only patches. Without root, opens the setup screen. scope: unstaged, staged, uncommitted, commit:<sha>, branch:<ref>.',
+  description: 'Open the file relationship review tool for the specified repository or current workspace. Opens the project picker when a repository cannot be determined. scope: unstaged, staged, uncommitted, commit:<sha>, branch:<ref>.',
   inputSchema: { root: z.string().min(1).optional(), scope: z.string().default('unstaged') },
   annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
   _meta: { ui: { resourceUri: uri }, 'openai/ui': { entrypoints: [{ type: 'thread' }] } },
 }, async input => {
+  let workspace;
   try {
-    if (!input.root) {
-      const workspace=await getWorkspace(),defaultRoot=workspace.defaultRoot;
-      return { content: [{ type: 'text', text: defaultRoot ? '已填入当前工作区目录。' : '请在工具面板中输入仓库路径。' }], structuredContent: { ready: false, ...workspace } };
+    if(!input.root)workspace=await getWorkspace();
+    const root=input.root||workspace?.defaultRoot;
+    if (!root) {
+      return { content: [{ type: 'text', text: '请在工具面板中输入仓库路径。' }], structuredContent: { ready: false, ...workspace } };
     }
-    const graph = await buildGraph(input);
+    const graph = await buildGraph({...input,root});
     return { content: [{ type: 'text', text: `${graph.scopeLabel}：${graph.nodes.length} 个文件，${graph.edges.length} 条静态引用。点击节点显示插件内的文件差异。` }], structuredContent: graph };
   } catch (error) {
-    return { isError: true, content: [{ type: 'text', text: `无法生成关系图：${t(error.message,input.locale)}` }] };
+    const message=`无法生成关系图：${t(error.message,input.locale)}`;
+    const content=[{type:'text',text:message}];
+    if(workspace?.defaultRoot)return {content,structuredContent:{ready:false,...workspace,warning:message}};
+    return {isError:true,content};
   }
 });
 registerTool('get_workspace', {
   title:'读取当前工作区',
-  description:'List local project directories and the current default workspace for the review setup field. Prefer a unique MCP root; when roots are unavailable, use a unique active desktop workspace. Does not analyze a repository.',
+  description:'List local project directories and the current default workspace. Prefer a unique MCP root, then use the active desktop workspace when it identifies a single project. Does not analyze a repository.',
   inputSchema:{},annotations:{readOnlyHint:true,destructiveHint:false,openWorldHint:false},
   _meta:{ui:{visibility:['app']}},
 },async()=>({content:[],structuredContent:await getWorkspace()}));

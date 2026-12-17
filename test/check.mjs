@@ -94,8 +94,9 @@ try {
     assert.equal(choices.structuredContent.items[0].label, 'seed');
     const launch = await client.callTool({ name: 'show_graph', arguments: {} });
     assert.equal(launch.isError, undefined);
-    assert.equal(launch.structuredContent.ready, false);
-    assert.equal(launch.structuredContent.defaultRoot, root);
+    assert.equal(launch.structuredContent.root, await realpath(root));
+    assert.equal(launch.structuredContent.scope, 'unstaged');
+    assert.ok(Array.isArray(launch.structuredContent.nodes), 'a known workspace opens its graph directly');
     workspaceRoots = [];
     const noWorkspace = await client.callTool({ name: 'show_graph', arguments: {} });
     assert.equal(noWorkspace.structuredContent.defaultRoot, '');

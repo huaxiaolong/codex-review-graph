@@ -170,6 +170,7 @@ function render(value) {
     if(typeof value.defaultRoot==='string')defaultWorkspaceRoot=value.defaultRoot;
     if (!rootEdited&&!$('root').value && value.defaultRoot) $('root').value = value.defaultRoot;
     syncProjects();
+    if (value.warning) $('status').textContent = value.warning;
     if (!rootEdited&&!$('root').value) showMenu('project-menu',$('repo-trigger'));
     else $('repo-trigger').title = $('root').value;
     return;
