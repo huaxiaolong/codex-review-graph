@@ -1,6 +1,6 @@
 {
   "name": "review-graph",
-  "version": "0.7.2",
+  "version": "0.8.0",
   "description": "File relationships, flowcharts, change rationales, and read-only diffs in one review panel.",
   "author": {
     "name": "huaxiaolong"

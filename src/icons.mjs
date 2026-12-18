@@ -1,9 +1,8 @@
 // SVG geometry from @openai/apps-sdk-ui 0.2.2; see vendor/openai-icons.LICENSE.
 import official from './vendor/openai-icons.json';
 
-// The official set has no matching review wrap/diff glyphs.
+// The official set has no matching split and unified diff glyphs.
 const reviewPaths = {
-  wrap:'M3 5h14M3 10h10a3 3 0 0 1 0 6H9m3-3-3 3 3 3M3 15h2',
   split:'M3 3h14v14H3zM10 3v14',
   unified:'M3 3h14v14H3zM3 10h14',
 };

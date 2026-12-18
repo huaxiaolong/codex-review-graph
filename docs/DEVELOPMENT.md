@@ -45,6 +45,7 @@ One skill: [`review-graph`](../skills/review-graph/SKILL.md). One local MCP serv
 | `show_graph` | Model and app | Open setup or build a relationship/diff snapshot |
 | `get_workspace` | App | List local projects and the default directory |
 | `list_targets` | App | List commits and known branch references |
+| `get_current_pull_request` | App | Look up the current checkout’s PR with the authenticated local GitHub CLI |
 | `open_in_editor` | App | Open a working-tree file with the configured editor |
 | `prepare_flow` | App | Capture one snapshot for a flowchart, change rationales, or both |
 | `get_flow_request` | Model and app | Read the requested mode, request metadata, or an immutable file diff |
@@ -54,6 +55,8 @@ One skill: [`review-graph`](../skills/review-graph/SKILL.md). One local MCP serv
 | `submit_reasons` | Model | Validate and return change rationales for the same request |
 | `get_reasons` | App | Poll the rationale result independently of the flowchart |
 | `get_cached_reasons` | App | Restore rationales for the exact diff snapshot |
+| `prepare_pr_materials` | App | Verify the PR comparison and preview generated materials as Markdown comments |
+| `publish_pr_materials` | App | Publish the confirmed preview through the local GitHub CLI |
 
 ## Cache and boundaries
 

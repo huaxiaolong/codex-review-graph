@@ -80,7 +80,11 @@ export function explanation(entry, expanded, { toggle, openCard, jump }) {
 }
 
 export function createRationaleView({ onJump }) {
-  const container = document.getElementById('rationale-document');
+  const container = document.getElementById('rationale-list');
+  const sent = document.getElementById('rationale-prompt');
+  const response = document.getElementById('rationale-response');
+  const empty = document.getElementById('rationale-source-empty');
+  const missingPrompt = document.getElementById('rationale-prompt-missing');
   let data, message = '', expandedId;
   const details = new Map();
   function render() {
@@ -136,7 +140,17 @@ export function createRationaleView({ onJump }) {
     }
   }
   return {
-    set(value, status = '') { data = value; message = status; render(); },
+    set(value, {message:status='',prompt='',raw=''}={}) {
+      data = value;
+      message = status;
+      sent.textContent = prompt;
+      sent.hidden = !prompt;
+      response.textContent = raw;
+      response.hidden = !raw;
+      empty.hidden = Boolean(prompt || raw);
+      missingPrompt.hidden = Boolean(prompt || !raw);
+      render();
+    },
     open(id) {
       const node = details.get(id);
       if (!node) return;

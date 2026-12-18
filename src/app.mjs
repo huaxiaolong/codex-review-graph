@@ -8,6 +8,7 @@ import { icon } from './icons.mjs';
 import manifest from '../.codex-plugin/plugin.json' with {type:'json'};
 import { indexRationales } from './rationale-document.mjs';
 import { createRationaleView } from './rationale-view.mjs';
+import { bindPrSync } from './pr-sync-view.mjs';
 
 setLocale(navigator.language);localizeDOM();
 const app = new App({ name: manifest.name, version: manifest.version });
@@ -68,8 +69,48 @@ let workspaceProjects=[],defaultWorkspaceRoot='',rootEdited=false,workspaceReque
 const pending = new Map();
 let generationState = {};
 let graph, zoom = 1, width = 0, height = 0;
+let pullRequestLookup;
+function hidePullRequest() {
+  pullRequestLookup?.abort();
+  const button=$('open-pr');
+  button.hidden=true;
+  $('sync-pr').hidden=true;
+  delete button.dataset.url;
+}
+async function findPullRequest({root,scope}) {
+  hidePullRequest();
+  if (scope.startsWith('commit:')) return;
+  const lookup=pullRequestLookup=new AbortController();
+  try {
+    const result=await callTool(app,{name:'get_current_pull_request',arguments:{root}},{signal:lookup.signal});
+    const pr=result.structuredContent?.pullRequest;
+    if (lookup.signal.aborted||result.isError||!pr) return;
+    const button=$('open-pr');
+    button.dataset.url=pr.url;
+    button.title=pr.title;
+    $('open-pr-number').textContent=`#${pr.number}`;
+    button.hidden=false;
+    $('sync-pr').hidden=false;
+  } catch { /* PR lookup is optional for local reviews. */ }
+}
+$('open-pr').onclick=async ()=>{
+  const url=$('open-pr').dataset.url;
+  if (!url) return;
+  try {
+    const result=await app.openLink({url});
+    if (!result.isError) return;
+  } catch { /* The host may decline external links. */ }
+  if ($('open-pr').dataset.url===url) $('status').textContent=t(`无法打开 PR。链接为 ${url}`);
+};
+bindPrSync(app,()=>{
+  const prUrl=$('open-pr').dataset.url;
+  if(prUrl&&graph)return {root:graph.root,scope:graph.scope,snapshotId:graph.snapshotId,prUrl};
+});
 function setLoading(key, label) {
-  if (label && (key==='graph'||key==='host') && generationState.busy) flowView.cancel();
+  if (label && (key==='graph'||key==='host')) {
+    hidePullRequest();
+    if (generationState.busy) flowView.cancel();
+  }
   if (label) pending.set(key, label); else pending.delete(key);
   const text = [...pending.values()].at(-1) || '';
   $('loading-indicator').hidden = !text;
@@ -89,6 +130,7 @@ let graphFocus = '';
 const graphHistory = [];
 const svgNS = 'http://www.w3.org/2000/svg';
 for (const [id,name] of [['refresh','refresh'],['in','plus'],['out','minus'],['fit','fit']]) $(id).replaceChildren(icon(name));
+$('open-pr').prepend(icon('branch'));
 for (const chevron of document.querySelectorAll('.pill .chevron')) chevron.replaceWith(icon('down','chevron'));
 $('branch-trigger').querySelector('.arrow').replaceChildren(icon('arrow'));
 const rationaleView = createRationaleView({onJump:entry=>{showReview(true);review.selectReason(entry);}});
@@ -109,9 +151,9 @@ $('review-toggle').onclick=()=>showReview(!reviewVisible);showReview(true);
 const flowView=createFlowView({
   app,onSnapshot:value=>render(value,true),
   onSelect:(path,side,line,endLine)=>{showReview(true);review.selectAnchor(path,side,line,endLine);},
-  onReasons:(document,open,message)=>{
+  onReasons:(document,{open=false,message,prompt}={})=>{
     const result=document&&indexRationales(document,graph.patches);
-    rationaleView.set(result,message);
+    rationaleView.set(result,{message,prompt,raw:document?JSON.stringify(document,null,2):''});
     if(result)review.setReasons(result.entries,open);
   },
   onGeneration:state=>{generationState=state;updateGeneration();},
@@ -309,7 +351,7 @@ function render(value, prepared=false) {
   if(graphMenu.matches(':popover-open'))graphMenu.hidePopover();
   $('canvas').replaceChildren();
   review.setGraph(graph);
-  if(!prepared)flowView.setGraph(graph);
+  if(!prepared){flowView.setGraph(graph);findPullRequest(graph);}
   syncPicker();
   $('warnings').textContent = graph.warnings.join(' ');
   $('status').textContent = '';
@@ -440,6 +482,7 @@ async function loadTargets(append = false, selected = '') {
 $('range').onchange = () => loadTargets();
 $('root').oninput = () => {
   rootEdited=true;syncProjects();
+  hidePullRequest();
   comparisonBranch = ''; comparisonRoot = '';
   ++targetRequest; ++graphRequest; setLoading('targets'); setLoading('graph'); $('ref').disabled = false; $('ref').replaceChildren(); $('more').hidden = true;
   $('refresh').disabled = ['commit', 'branch'].includes($('range').value);

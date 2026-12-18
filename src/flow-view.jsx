@@ -118,7 +118,7 @@ export function createFlowView({app,onSnapshot,onSelect,onReasons,onGeneration})
       },{signal});
       if(active!==serial||!result)return;
       if(part==='flow') showChart(parseFlow(JSON.stringify(result),snapshot));
-      else onReasons(validateRationales(result,snapshot),true);
+      else onReasons(validateRationales(result,snapshot),{open:true,prompt:current.prompt});
       current.completed.add(part);
       if(warning)current.warnings.add(warning);
       update();
@@ -169,7 +169,7 @@ export function createFlowView({app,onSnapshot,onSelect,onReasons,onGeneration})
         onReasons(null);
       }
       const prompt=flowRequestText(requestedInstruction,prepared.requestId,mode,requestedLocale);
-      request={id:prepared.requestId,parts:mode==='both'?['flow','reasons']:[mode],completed:new Set(),warnings:new Set()};
+      request={id:prepared.requestId,prompt,parts:mode==='both'?['flow','reasons']:[mode],completed:new Set(),warnings:new Set()};
       if(mode!=='reasons')state.prompt=prompt;
       state.message=t('正在生成…');
       update();
@@ -197,8 +197,8 @@ export function createFlowView({app,onSnapshot,onSelect,onReasons,onGeneration})
       }),
       tool('get_cached_reasons',args).then(({entry,stale})=>{
         if(active!==serial)return;
-        if(entry)onReasons(validateRationales(entry.document,snapshot));
-        else if(stale)onReasons(null,false,t('差异已更新，请重新生成改动理由。'));
+        if(entry)onReasons(validateRationales(entry.document,snapshot),{prompt:entry.prompt});
+        else if(stale)onReasons(null,{message:t('差异已更新，请重新生成改动理由。')});
       }),
     ]);
   }

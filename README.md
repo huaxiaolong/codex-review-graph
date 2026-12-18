@@ -66,7 +66,8 @@ Select a file or flowchart step, then click **Explain** beside the affected diff
 
 ## Data and privacy
 
-- **Local review is read-only.** File relationships, diffs, rendering, and flow comparison run locally. The plugin cannot edit, stage, revert, or comment. The editor button opens the working-tree file in your configured editor.
+- **Local review is read-only.** File relationships, diffs, rendering, and flow comparison run locally. The editor button opens the working-tree file in your configured editor.
+- **Sync review materials** uses your authenticated GitHub CLI to post flowcharts and change rationales for the matching open PR. The panel previews the destination and content before you confirm.
 - **Generate review materials** sends a request to the current Codex conversation using its model and reasoning settings. The model can access repository paths, file lists, diffs, and additional code. Your provider’s usage and data policies apply. Only generate results for code you can share with that provider.
 - **Saved materials** reopen locally. Change rationales attach only to the same diff snapshot. Stopping the wait leaves an already sent message in the conversation.
 

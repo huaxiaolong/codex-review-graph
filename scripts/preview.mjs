@@ -10,6 +10,7 @@ import {repositoryHead} from '../src/graph.mjs';
 import {randomUUID} from 'node:crypto';
 import {parseFlow} from '../src/flow-document.mjs';
 import {validateRationales} from '../src/rationale-document.mjs';
+import {pullRequestMaterials} from '../src/pr-materials.mjs';
 import {editorCommand} from '../src/editor-settings.mjs';
 import {demoFlow,demoReasons,seedRationaleDemo} from '../docs/prototypes/change-rationale/demo.mjs';
 
@@ -47,6 +48,8 @@ process.on('exit', () => (rmSync(root, { recursive: true, force: true }),rmSync(
 process.on('SIGINT', () => process.exit(0));
 const mockFlows=new Map(),flowCache=createFlowCache(join(projectHome,'flows'));
 const reasonCache = new Map();
+const mockPr={number:42,url:'https://github.com/example/storefront/pull/42',title:'Storefront review preview'};
+const mockPrDrafts=new Set();
 const cacheKey = ({root,scope}) => JSON.stringify([root,scope]);
 const sampleReasons = { decisions: demoReasons.decisions.map(decision=>({
   ...decision,
@@ -76,6 +79,9 @@ window.addEventListener('message',async event=>{
   await new Promise(resolve=>setTimeout(resolve,1200));
   const flow=await fetch('/mock-flow').then(r=>r.json());
   send({id:request.id,result:{role:'assistant',model:'preview-mock',stopReason:'endTurn',content:{type:'text',text:JSON.stringify(flow)}}});
+ }else if(request.method==='ui/open-link'){
+  document.getElementById('received').textContent=request.params.url;
+  send({id:request.id,result:{}});
  }else if(request.method==='ui/message'){
   document.getElementById('received').textContent=JSON.stringify(request.params,null,2);
   send({id:request.id,result:reject?{isError:true}:{}});if(reject){reject=false;return;}
@@ -97,6 +103,26 @@ const server = createServer(async (req, res) => {
       try {
         let body = ''; for await (const chunk of req) { body += chunk; if (body.length > 8192) throw new Error('请求过大'); }
         const input = JSON.parse(body);
+        if(input.tool==='get_current_pull_request'){
+          const pullRequest=rationalePreview&&input.root===reviewRoot?mockPr:null;
+          res.end(JSON.stringify({content:[],structuredContent:{pullRequest}}));return;
+        }
+        if(input.tool==='prepare_pr_materials'){
+          if(input.root!==reviewRoot||input.prUrl!==mockPr.url)throw Error('当前项目没有关联的示例 PR。');
+          const {head}=await repositoryHead(reviewRoot);
+          const chart=await flowCache.read(reviewRoot,input.scope,head),reasons=reasonCache.get(cacheKey(input));
+          const flow=chart?.snapshotId===input.snapshotId?chart.document:null;
+          const rationale=reasons?.snapshotId===input.snapshotId?reasons.document:null;
+          if(!flow&&!rationale)throw Error('当前差异还没有可同步的评审材料。');
+          const draftId=randomUUID();
+          const parts=pullRequestMaterials({pr:{...mockPr,headRefOid:head},flow,reasons:rationale,locale:input.locale});
+          mockPrDrafts.add(draftId);
+          res.end(JSON.stringify({content:[],structuredContent:{draftId,pr:mockPr,parts}}));return;
+        }
+        if(input.tool==='publish_pr_materials'){
+          if(!mockPrDrafts.delete(input.draftId))throw Error('同步预览已过期，请重新打开。');
+          res.end(JSON.stringify({content:[],structuredContent:{url:`${mockPr.url}#issuecomment-1`}}));return;
+        }
         if(input.tool==='get_cached_reasons'){
           const entry=reasonCache.get(cacheKey(input)),stale=Boolean(entry&&entry.snapshotId!==input.snapshotId);
           res.end(JSON.stringify({content:[],structuredContent:{entry:stale?null:entry||null,stale}}));return;
@@ -141,7 +167,7 @@ const server = createServer(async (req, res) => {
           entry.document = document;
           const info = await repositoryHead(entry.graph.root);
           await flowCache.write({
-            root: entry.graph.root, scope: entry.graph.scope, head: info.head, document,
+            root: entry.graph.root, scope: entry.graph.scope, head: info.head, snapshotId:entry.graph.snapshotId, document,
             instruction: entry.instruction, prompt: submission.prompt || entry.instruction + '\nflowRequest: ' + entry.requestId,
             generatedAt: Date.now(),
           });
@@ -149,7 +175,7 @@ const server = createServer(async (req, res) => {
         if (entry.mode!=='flow') {
           await new Promise(resolve => setTimeout(resolve, 500));
           entry.reasons=validateRationales(rationalePreview?sampleReasons:{decisions:[]},entry.graph);
-          reasonCache.set(cacheKey(entry.graph),{document:entry.reasons,snapshotId:entry.graph.snapshotId});
+          reasonCache.set(cacheKey(entry.graph),{document:entry.reasons,snapshotId:entry.graph.snapshotId,prompt:submission.prompt});
           output={flow:entry.document,reasons:entry.reasons};
         }
       } catch (error) {

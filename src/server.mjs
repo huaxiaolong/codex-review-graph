@@ -13,7 +13,9 @@ import {readFile} from 'node:fs/promises';
 import {homedir} from 'node:os';
 import {join} from 'node:path';
 import {editorCommand,launchEditor} from './editor-settings.mjs';
-import { buildGraph, listTargets, resolveEditorFile, repositoryHead } from './graph.mjs';
+import { buildGraph, currentPullRequest, pullRequestMergeBase, listTargets, resolveEditorFile, repositoryHead } from './graph.mjs';
+import { syncPullRequestComments } from './github.mjs';
+import { pullRequestMaterials } from './pr-materials.mjs';
 
 const getWorkspace=()=>workspaceInfo(
   server.server.getClientCapabilities()?.roots?()=>server.server.listRoots({}, {timeout:3000}):undefined,
@@ -66,6 +68,16 @@ registerTool('list_targets', {
   try { return {content:[],structuredContent:await listTargets(input)}; }
   catch(error) {return {isError:true,content:[{type:'text',text:t(error.message,input.locale)}]};}
 });
+registerTool('get_current_pull_request', {
+  title:'查找当前分支的 PR',
+  description:'Look up the current checkout’s associated pull request with the local GitHub CLI.',
+  inputSchema:{root:z.string().min(1)},
+  annotations:{readOnlyHint:true,destructiveHint:false,openWorldHint:true},
+  _meta:{ui:{visibility:['app']}},
+},async input=>{
+  try{return {content:[],structuredContent:{pullRequest:await currentPullRequest(input.root)}};}
+  catch(error){return {isError:true,content:[{type:'text',text:t(error.message,input.locale)}]};}
+});
 registerTool('open_in_editor', {
   title:'在编辑器中打开文件',
   description:'Open a regular file in the reviewed repository using the Codex configured editor, with project preferences taking precedence over the global preference. Opens current working-tree content, not a historical snapshot. Only invoked by an explicit file button click.',
@@ -84,8 +96,69 @@ registerTool('open_in_editor', {
 });
 const storage=join(process.env.CODEX_HOME||join(homedir(),'.codex'),'storages');
 const flowCache=createFlowCache(join(storage,'review-graph-flows'));
-const rationaleCache=createFlowCache(join(storage,'review-graph-rationales'),{schema:rationaleSchema,revisionField:'snapshotId'});
+const rationaleCache=createFlowCache(join(storage,'review-graph-rationales'),{
+  schema:rationaleSchema,revisionField:'snapshotId',maxBytes:512*1024,
+});
 const flowRequests=new Map();
+const prDrafts=new Map(),activePrWrites=new Set();
+const samePatches=(a,b)=>Object.keys(a.patches).length===Object.keys(b.patches).length&&Object.entries(a.patches)
+  .every(([path,patch])=>!patch.error&&b.patches[path]?.text===patch.text&&!b.patches[path]?.error);
+const prError=(error,locale)=>({isError:true,content:[{type:'text',text:t(error.message,locale)}]});
+
+registerTool('prepare_pr_materials',{
+  title:'预览同步到 PR 的评审材料',description:'Prepare an exact-snapshot preview of generated materials for the associated GitHub PR.',
+  inputSchema:{root:z.string().min(1),scope:z.string(),snapshotId:z.string().regex(/^[0-9a-f]{64}$/),prUrl:z.string()},
+  annotations:{readOnlyHint:true,destructiveHint:false,openWorldHint:true},_meta:{ui:{visibility:['app']}},
+},async input=>{try{
+  const [graph,pr]=await Promise.all([buildGraph(input),currentPullRequest(input.root,{details:true})]);
+  if(graph.snapshotId!==input.snapshotId)throw Error('当前差异已更新，请刷新后重新同步。');
+  if(pr?.url!==input.prUrl||pr.state!=='OPEN')throw Error('当前分支的开放 PR 已变化，请刷新后重试。');
+  const {baseRefOid:base,headRefOid:head}=pr,sha=/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/;
+  if(!sha.test(base)||!sha.test(head))throw Error('无法确认 PR 的提交版本。');
+  const mergeBase=await pullRequestMergeBase(graph.root,base,head);
+  if(!mergeBase)throw Error('本地缺少 PR 的提交，请先拉取目标分支和 PR 分支。');
+  if(graph.mergeBase!==mergeBase||graph.revision!==head){
+    const comparison=await buildGraph({root:graph.root,scope:`branch:${base}`});
+    if(comparison.revision!==head||comparison.mergeBase!==mergeBase||!samePatches(graph,comparison)){
+      throw Error('当前差异与 PR 不一致。请选择与 PR 目标分支对应的对比分支，再生成评审材料。');
+    }
+  }
+  const [chart,reasons]=await Promise.all([flowCache.read(graph.root,input.scope,head),rationaleCache.read(graph.root,input.scope,graph.snapshotId)]);
+  const flow=chart?.snapshotId===graph.snapshotId?chart.document:null;
+  const rationale=reasons?.stale===false?reasons.document:null;
+  if(!flow&&!rationale)throw Error('当前差异还没有可同步的评审材料。');
+  const parts=pullRequestMaterials({pr,flow,reasons:rationale,locale:input.locale});
+  while(prDrafts.size>=8)prDrafts.delete(prDrafts.keys().next().value);
+  const draftId=randomUUID();
+  prDrafts.set(draftId,{root:graph.root,pr,parts,created:Date.now()});
+  return {content:[],structuredContent:{draftId,pr:{number:pr.number,title:pr.title,url:pr.url},parts}};
+}catch(error){return prError(error,input.locale);}});
+
+registerTool('publish_pr_materials',{
+  title:'同步评审材料到 PR',description:'Publish an explicitly confirmed preview to its GitHub PR as managed conversation comments.',
+  inputSchema:{draftId:z.string().uuid()},
+  annotations:{readOnlyHint:false,destructiveHint:true,openWorldHint:true},_meta:{ui:{visibility:['app']}},
+},async input=>{
+  const draft=prDrafts.get(input.draftId);
+  if(!draft||Date.now()-draft.created>15*60*1000)return prError(Error('同步预览已过期，请重新打开。'),input.locale);
+  const {root,pr,parts}=draft;
+  if(activePrWrites.has(pr.url))return prError(Error('此 PR 正在同步，请稍后重试。'),input.locale);
+  activePrWrites.add(pr.url);
+  try{
+    const current=await currentPullRequest(root,{details:true});
+    if(current?.url!==pr.url||current.state!=='OPEN'||current.headRefOid!==pr.headRefOid||current.baseRefOid!==pr.baseRefOid){
+      prDrafts.delete(input.draftId);
+      throw Error('PR 在预览后已变化，请刷新并重新生成评审材料。');
+    }
+    let url;
+    try{url=await syncPullRequestComments(root,pr,parts,t('此分段已并入最新评审材料',input.locale));}
+    catch{throw Error('同步到 GitHub 失败。请检查 gh 的登录状态和评论权限。');}
+    prDrafts.delete(input.draftId);
+    return {content:[],structuredContent:{url}};
+  }catch(error){return prError(error,input.locale);}
+  finally{activePrWrites.delete(pr.url);}
+});
+
 registerTool('get_cached_flow',{
   title:'读取已保存的流程图',description:'Restore the last flow-document result for a repository and scope. HEAD changes mark it stale.',
   inputSchema:{root:z.string().min(1),scope:z.string(),snapshotId:z.string().optional()},annotations:{readOnlyHint:true,destructiveHint:false,openWorldHint:false},_meta:{ui:{visibility:['app']}},
@@ -145,8 +218,10 @@ registerTool('submit_reasons',{
   if(entry.mode==='flow') throw Error('此次请求不包含改动理由。');
   if(entry.reasons) throw Error('此请求已完成，请勿重复提交。');
   entry.reasons=validateRationales(input.document,entry.graph);
+  const prompt=entry.mode==='reasons'||entry.instruction.trim()
+    ? flowRequestText(entry.instruction,input.requestId,entry.mode,entry.locale) : '';
   const saved=await rationaleCache.write({root:entry.graph.root,scope:entry.graph.scope,snapshotId:entry.graph.snapshotId,
-    document:entry.reasons,instruction:'',prompt:'',generatedAt:Date.now()});
+    document:entry.reasons,instruction:'',prompt,generatedAt:Date.now()});
   entry.rationaleWarning=saved?'':'结果已生成，但无法保存到磁盘。';
   return {content:[{type:'text',text:'改动理由已回传到 Codex 审图面板。'}],structuredContent:{accepted:true}};
 }catch(error){return{isError:true,content:[{type:'text',text:t(error.message,input.locale)}]};}});

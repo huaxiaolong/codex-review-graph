@@ -4,6 +4,7 @@ import { readFile, realpath, lstat } from 'node:fs/promises';
 import { isAbsolute, relative, resolve, extname } from 'node:path';
 import { createHash } from 'node:crypto';
 import { analyze, SOURCE_EXT, IGNORED_DIRS, MAX_FILES, MAX_FILE_BYTES, MAX_TOTAL_BYTES } from './vendor/analyze-core.mjs';
+import { lookupPullRequest } from './github.mjs';
 
 const run = promisify(execFile);
 const split = text => text.split('\0').filter(Boolean);
@@ -30,6 +31,16 @@ async function repository(root) {
 export async function repositoryHead(root){
   const repo=await repository(root);
   return {root:repo.root,head:(await repo.git(['rev-parse','--verify','HEAD']).catch(()=>'')).trim()};
+}
+
+export async function currentPullRequest(root,options) {
+  const repo = await repository(root);
+  return lookupPullRequest(repo.root,options);
+}
+
+export async function pullRequestMergeBase(root,base,head) {
+  const {git}=await repository(root);
+  return (await git(['merge-base',base,head]).catch(()=>'' )).trim();
 }
 
 export async function resolveEditorFile({root,path}) {
@@ -71,7 +82,7 @@ export async function listTargets({root, kind, offset = 0, baseBranch}) {
 export async function buildGraph({ root, scope = 'unstaged' }) {
   const repo = await repository(root); root = repo.root; const git = repo.git;
   const warnings = [];
-  let revision = null, args, label;
+  let revision = null, mergeBase, args, label;
   if (scope === 'unstaged') {
     args = ['diff']; label = '未暂存变更';
   } else if (scope === 'staged') {
@@ -91,6 +102,7 @@ export async function buildGraph({ root, scope = 'unstaged' }) {
     const base = (await git(['rev-parse', '--verify', `${ref}^{commit}`])).trim();
     revision = (await git(['rev-parse', 'HEAD'])).trim();
     const ancestor = (await git(['merge-base', base, revision])).trim();
+    mergeBase = ancestor;
     args = ['diff', ancestor, revision]; label = `${ref}...HEAD`;
   } else throw new Error('不支持的审查范围。');
 
@@ -181,6 +193,7 @@ export async function buildGraph({ root, scope = 'unstaged' }) {
     graph.patches[node.id] = { text, error, fullContext: !error };
   }
   graph.scope = scope; graph.scopeLabel = label; graph.revision = revision;
+  if(mergeBase)graph.mergeBase=mergeBase;
   const snapshot = createHash('sha256').update(JSON.stringify([root, scope, revision]));
   for (const path of Object.keys(graph.patches).sort()) {
     snapshot.update(JSON.stringify([path, changed.get(path), graph.patches[path]]));

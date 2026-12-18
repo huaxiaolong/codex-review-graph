@@ -39,8 +39,10 @@ header { padding:10px 14px }
 progress { width:68px; height:5px; border:0; border-radius:8px; overflow:hidden; accent-color:var(--blue) }
 progress::-webkit-progress-bar { background:var(--line) }
 progress::-webkit-progress-value { background:var(--blue) }
-.controls { border:0; border-radius:0; gap:3px; padding:0 }
+.review-toolbar { display:flex; flex:none; align-items:center; gap:6px; margin-inline-start:auto }
+.controls { border:1px solid var(--line); border-radius:999px; background:var(--surface); gap:1px; padding:1px 2px }
 .toolbar-icon { border-radius:7px; width:30px; height:30px; background:transparent }
+.controls .toolbar-icon { border-radius:50% }
 .controls #refresh, .controls #view-toggle { margin-right:7px; position:relative }
 .controls #refresh::after,.controls #view-toggle::after {
   content:''; position:absolute; right:-6px; height:16px; width:1px; background:var(--line)
@@ -178,7 +180,6 @@ footer p { font-size:11px }
   #load { flex-wrap:wrap; gap:4px 8px }
   #repo-trigger { max-width:36% }
   .picker-bar { flex-basis:55% }
-  .controls { margin-left:auto }
   .progress { display:flex; margin:0 }
   #loading-indicator:not([hidden])+.progress { display:none }
   .controls .toolbar-icon { width:28px }
@@ -201,6 +202,29 @@ footer p { font-size:11px }
 
 /* Review materials share the current scope and the diff. */
 #load > .brand { display:flex; flex:0 0 auto; gap:0; margin-right:0 }
+#open-pr {
+  flex-shrink:0; gap:5px; padding-inline:10px; min-height:32px; white-space:nowrap;
+  border-color:transparent; border-radius:999px; background:light-dark(#252a31,#e9eef5);
+  color:light-dark(#fff,#192331); font-size:12px; font-weight:600
+}
+#open-pr:hover { background:light-dark(#363e48,#ced8e6) }
+#open-pr:focus-visible { outline-offset:2px }
+#open-pr svg { position:static; flex:none; width:15px; height:15px }
+#open-pr-number { opacity:.8; font-variant-numeric:tabular-nums }
+#open-pr[hidden] { display:none }
+#sync-pr { flex-shrink:0 }
+#sync-pr[hidden] { display:none }
+@media(max-width:480px){.review-toolbar{max-width:100%;flex-wrap:wrap;justify-content:flex-end}}
+#pr-sync-dialog {
+  width:min(660px,92vw); max-height:86vh; border:1px solid var(--line); border-radius:14px;
+  padding:18px; background:var(--surface); color:var(--ink); overflow:auto
+}
+#pr-sync-dialog::backdrop { background:#0005 }
+#pr-sync-dialog h2 { margin:0 0 8px; font-size:15px }
+#pr-sync-target { white-space:pre-wrap; overflow-wrap:anywhere }
+#pr-sync-preview { max-height:48vh; overflow:auto; padding:10px; border:1px solid var(--line); border-radius:7px; white-space:pre-wrap; overflow-wrap:anywhere; font:11px/1.55 var(--mono) }
+.pr-sync-actions { display:flex; justify-content:flex-end; gap:8px; margin-top:12px }
+#pr-sync-confirm:not(:disabled) { background:#0964ca; color:white; border-color:transparent }
 #graph-pane #relationship-view .legend { align-items:center; justify-content:flex-end; gap:4px 3px; padding:6px }
 #relationship-view .legend #graph-summary { display:block; flex:1 1 auto; min-width:0; line-height:24px; white-space:nowrap }
 #graph-node-menu:popover-open { display:block; min-width:132px; border-radius:10px }
@@ -229,7 +253,8 @@ footer p { font-size:11px }
   #generation-status { max-width:85px }
 }
 
-#rationale-document { min-height:0; flex:1; overflow:auto; padding:10px }
+#rationale-document { min-height:0; flex:1; overflow:hidden }
+#rationale-list { min-height:0; flex:1; overflow:auto }
 .rationale-list-status { padding:0 4px }
 .rationale-card { background:var(--surface); border:1px solid var(--line); border-radius:8px; margin-bottom:8px }
 .rationale-card[open] { border-color:var(--blue); box-shadow:inset 3px 0 var(--blue) }
