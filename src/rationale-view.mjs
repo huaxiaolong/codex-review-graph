@@ -41,6 +41,11 @@ function reasonText(decision) {
 let disclosureId = 0;
 export function explanation(entry, expanded, { toggle, openCard, jump }) {
   const { card } = entry;
+  if (!card.decision) {
+    const status = el('div', 'rationale-missing', t('待解释'));
+    status.title = t('这段改动暂无可核实的理由。');
+    return status;
+  }
   const wrapper = el('div', 'rationale-disclosure');
   wrapper.dataset.explanation = entry.key;
   const button = action(t('解释'), 'rationale-disclosure-toggle', () => toggle(entry));
@@ -60,10 +65,6 @@ export function explanation(entry, expanded, { toggle, openCard, jump }) {
   const title = el('div', 'rationale-explanation-heading');
   title.append(el('h3', '', card.title), badge(card), el('code', '', location(entry)));
   body.append(title);
-  if (!card.decision) {
-    body.append(el('p', '', t('这段改动暂无可核实的理由。')));
-    return wrapper;
-  }
   const copy = el('div', 'rationale-explanation-copy');
   copy.append(...reasonText(card.decision));
   const actions = el('div', 'rationale-explanation-actions');

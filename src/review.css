@@ -66,9 +66,6 @@ progress::-webkit-progress-value { background:var(--blue) }
   flex-wrap:wrap; justify-content:center; gap:4px 8px
 }
 #relationship-view #graph-summary { display:block; flex:1 1 0; overflow:hidden; text-overflow:ellipsis }
-.graph-layout-actions { display:flex; flex-wrap:wrap; justify-content:center; gap:4px; min-width:0 }
-.graph-layout-actions button { padding:4px 8px; min-height:26px }
-.graph-layout-actions button:disabled { cursor:default }
 .graph-controls { margin-left:auto }
 .graph-controls .toolbar-icon { width:26px; height:26px }
 .graph-controls #scale { display:block; min-width:35px; font-size:11px }
@@ -204,8 +201,8 @@ footer p { font-size:11px }
 #load > .brand { display:flex; flex:0 0 auto; gap:0; margin-right:0 }
 #graph-pane #relationship-view .legend { align-items:center; justify-content:flex-end; gap:4px 3px; padding:6px }
 #relationship-view .legend #graph-summary { display:block; flex:1 1 auto; min-width:0; line-height:24px; white-space:nowrap }
-#relationship-view .graph-layout-actions { flex:0 0 auto; gap:3px }
-#relationship-view .graph-layout-actions button { min-height:24px; padding-inline:4px }
+#graph-node-menu:popover-open { display:block; min-width:132px; border-radius:10px }
+#graph-node-menu [hidden] { display:none }
 #relationship-view .graph-controls { margin:0 }
 #relationship-view .graph-controls .toolbar-icon { width:20px; height:24px }
 #relationship-view .graph-controls #scale { min-width:28px }

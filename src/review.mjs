@@ -16,8 +16,11 @@ function button(label,name,action,className='review-icon') {
   el.onclick=action; return el;
 }
 
-function firstExplanation(entries) {
-  return entries.find(entry=>entry.card.decision) || entries[0];
+function findExplanation(entries, key, anchor) {
+  const explanations=entries.filter(entry=>entry.card.decision);
+  return explanations.find(entry=>entry.key===key) || (anchor
+    ? explanations.find(entry=>entry.side===anchor.side&&entry.line<=anchor.endLine&&entry.endLine>=anchor.line)
+    : explanations[0]);
 }
 
 export function createReview({onSelect,onStatus,onOpenEditor,onOpenRationale}) {
@@ -62,11 +65,9 @@ export function createReview({onSelect,onStatus,onOpenEditor,onOpenRationale}) {
   function select(path,scroll=true,focus=null,reason=null) {
     if (!models.has(path)) return;
     const entries = reasons.get(path) || [];
-    if (reason) openExplanation = reason;
+    if (reason) openExplanation = reason.card.decision ? reason : null;
     else if (followExplanation) {
-      openExplanation = focus
-        ? entries.find(entry => entry.side === focus.side && entry.line <= focus.endLine && entry.endLine >= focus.line)
-        : entries.find(entry => entry.key === openExplanation?.key) || firstExplanation(entries);
+      openExplanation = findExplanation(entries,focus ? undefined : openExplanation?.key,focus);
     }
     anchor=focus;selected=path; collapsed.delete(path);
     const parts=path.split('/'); for(let i=1;i<parts.length;i++)closedFolders.delete(parts.slice(0,i).join('/'));
@@ -155,10 +156,11 @@ export function createReview({onSelect,onStatus,onOpenEditor,onOpenRationale}) {
       byLine.get(key).push(entry);
     }
     function appendExplanations(side, number) {
-      if(followExplanation&&!open&&reasons.size&&anchor?.path===path&&anchor.side===side&&anchor.line===number){
+      const entries = byLine.get(`${side}:${number}`) || [];
+      if(!entries.length&&followExplanation&&!open&&reasons.size&&anchor?.path===path&&anchor.side===side&&anchor.line===number){
         fragment.append(element('div','rationale-missing',t('此处暂无关联解释')));
       }
-      for (const entry of byLine.get(`${side}:${number}`) || []) {
+      for (const entry of entries) {
         fragment.append(explanation(entry,entry.key===open?.key,{toggle:toggleExplanation,openCard:onOpenRationale,jump:selectReason}));
       }
     }
@@ -302,10 +304,7 @@ export function createReview({onSelect,onStatus,onOpenEditor,onOpenRationale}) {
       const keepOpen=open||followExplanation;
       followExplanation=keepOpen;
       const list=reasons.get(selected)||[];
-      openExplanation=keepOpen
-        ? list.find(entry=>entry.key===openExplanation?.key) ||
-          (anchor ? list.find(entry=>entry.side===anchor.side&&entry.line<=anchor.endLine&&entry.endLine>=anchor.line) : firstExplanation(list))
-        : null;
+      openExplanation=keepOpen ? findExplanation(list,openExplanation?.key,anchor) : null;
       renderDiff();
       if(openExplanation)revealAnchor(selected);
     },

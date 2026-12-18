@@ -118,6 +118,7 @@ const flowView=createFlowView({
 });
 const features = ['relationship-tab','flow-tab','rationale-tab'];
 function showFeature(id) {
+  if(id!=='relationship-tab'&&$('graph-node-menu').matches(':popover-open'))$('graph-node-menu').hidePopover();
   for(const name of features){
     const tab=$(name),selected=id===name;
     tab.setAttribute('aria-selected',String(selected));
@@ -166,14 +167,65 @@ $('generation-menu').addEventListener('click',event=>{
   $('generation-menu').hidePopover();
   flowView.generate(option.dataset.mode);
 });
+const graphMenu = $('graph-node-menu');
+let graphMenuTrigger;
+function showGraphMenu(trigger, x, y) {
+  const path = trigger?.dataset.path;
+  closeMenus();
+  graphMenuTrigger = trigger;
+  $('focus-graph').hidden = !path || path === graphFocus;
+  $('back-graph').hidden = graphHistory.length < 2;
+  $('restore-graph').hidden = !graphFocus;
+  graphMenu.showPopover();
+  positionMenuAt(graphMenu,x,y);
+  graphMenu.querySelector('button:not([hidden])').focus({preventScroll:true});
+}
+function closeGraphMenu() {
+  graphMenu.hidePopover();
+  graphMenuTrigger?.focus({preventScroll:true});
+}
+$('viewport').oncontextmenu = event => {
+  const trigger = event.target.closest('button.node');
+  if (!trigger && !graphFocus) return;
+  event.preventDefault();
+  showGraphMenu(trigger,event.clientX,event.clientY);
+};
+$('viewport').onkeydown = event => {
+  const trigger = event.target.closest('button.node');
+  if (!trigger || !(event.key==='ContextMenu' || (event.shiftKey && event.key==='F10'))) return;
+  event.preventDefault();
+  const rect = trigger.getBoundingClientRect();
+  showGraphMenu(trigger,rect.left,rect.bottom);
+};
+graphMenu.onkeydown = event => {
+  if (event.key==='Escape' || event.key==='Tab') {
+    if (event.key==='Escape') event.preventDefault();
+    closeGraphMenu();
+    return;
+  }
+  if (!['ArrowDown','ArrowUp','Home','End'].includes(event.key)) return;
+  event.preventDefault();
+  const items = [...graphMenu.querySelectorAll('button:not([hidden])')];
+  const index = items.indexOf(document.activeElement);
+  const next = event.key==='Home' ? 0 : event.key==='End' ? items.length-1 :
+    (index + (event.key==='ArrowDown' ? 1 : -1) + items.length) % items.length;
+  items[next].focus({preventScroll:true});
+};
 $('focus-graph').onclick = () => {
+  const path = graphMenuTrigger.dataset.path;
+  closeGraphMenu();
   const viewport = $('viewport');
   graphHistory.push({path:graphFocus, zoom, left:viewport.scrollLeft, top:viewport.scrollTop});
-  graphFocus = $('diff-title').textContent;
+  graphFocus = path;
+  if ($('diff-title').textContent !== path) review.select(path);
   drawGraph();
 };
-$('back-graph').onclick = () => restoreGraphLayout(graphHistory.pop());
+$('back-graph').onclick = () => {
+  closeGraphMenu();
+  restoreGraphLayout(graphHistory.pop());
+};
 $('restore-graph').onclick = () => {
+  closeGraphMenu();
   const overview = graphHistory[0];
   graphHistory.length = 0;
   restoreGraphLayout(overview);
@@ -254,8 +306,7 @@ function render(value, prepared=false) {
   else loadTargets(false, selectedRef);
   graphFocus = '';
   graphHistory.length = 0;
-  $('back-graph').hidden = true;
-  $('restore-graph').disabled = true;
+  if(graphMenu.matches(':popover-open'))graphMenu.hidePopover();
   $('canvas').replaceChildren();
   review.setGraph(graph);
   if(!prepared)flowView.setGraph(graph);
@@ -263,7 +314,6 @@ function render(value, prepared=false) {
   $('warnings').textContent = graph.warnings.join(' ');
   $('status').textContent = '';
   if (!graph.nodes.length) {
-    $('focus-graph').disabled = true;
     $('graph-summary').textContent = '';
     $('details').textContent = '';
     const empty = document.createElement('div'); empty.className = 'empty';
@@ -304,6 +354,7 @@ function drawGraph() {
     button.className = `node${degree.has(node.id) ? '' : ' isolated'}`;
     button.style.left = `${pos.x}px`; button.style.top = `${pos.y}px`;
     button.dataset.path = node.id; button.setAttribute('aria-label', t(`查看差异 ${node.id}`));
+    button.setAttribute('aria-haspopup','menu');
     const name = document.createElement('strong'); name.textContent = node.label || node.id;
     const badge=document.createElement('span');
     badge.className='change-kind'; badge.textContent=node.status; badge.dataset.kind=node.status;
@@ -316,8 +367,7 @@ function drawGraph() {
     $('canvas').append(button);
     if (node.id === keyboardPath) button.focus({preventScroll:true});
   }
-  $('back-graph').hidden = graphHistory.length < 2;
-  $('restore-graph').disabled = !graphFocus;
+  if (keyboardPath && !positions.has(keyboardPath)) $('canvas').querySelector('button.node')?.focus({preventScroll:true});
   $('graph-summary').textContent = t(`${nodes.length} 个文件 · ${graphFocus ? edges.length : graph.edges.length} 条引用`);
   const warnings = [...graph.warnings];
   if (!graphFocus && graph.edges.length > GRAPH_OVERVIEW_EDGE_LIMIT) {
@@ -328,7 +378,6 @@ function drawGraph() {
   fitGraph();
 }
 function highlightGraph(path) {
-  $('focus-graph').disabled = !path || path === graphFocus;
   for (const button of $('canvas').querySelectorAll('.node')) {
     button.setAttribute('aria-current', String(button.dataset.path === path));
   }
@@ -464,10 +513,13 @@ function menuItem(label, value, selected, action) {
 }
 function positionMenu(menu, trigger) {
   const rect = trigger.getBoundingClientRect();
-  menu.style.left = `${Math.max(8,Math.min(rect.left,innerWidth-menu.offsetWidth-8))}px`;
-  menu.style.top = `${Math.max(8,Math.min(rect.bottom+4,innerHeight-menu.offsetHeight-8))}px`;
+  positionMenuAt(menu,rect.left,rect.bottom+4);
 }
-function closeMenus() { for (const id of ['project-menu','scope-menu','branch-menu','generation-menu']) if ($(id).matches(':popover-open')) $(id).hidePopover(); }
+function positionMenuAt(menu, left, top) {
+  menu.style.left = `${Math.max(8,Math.min(left,innerWidth-menu.offsetWidth-8))}px`;
+  menu.style.top = `${Math.max(8,Math.min(top,innerHeight-menu.offsetHeight-8))}px`;
+}
+function closeMenus() { for (const id of ['project-menu','scope-menu','branch-menu','generation-menu','graph-node-menu']) if ($(id).matches(':popover-open')) $(id).hidePopover(); }
 function showMenu(id, trigger) {
   closeMenus(); $(id).showPopover(); positionMenu($(id),trigger);
 }
