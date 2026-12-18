@@ -49,7 +49,9 @@ process.on('SIGINT', () => process.exit(0));
 const mockFlows=new Map(),flowCache=createFlowCache(join(projectHome,'flows'));
 const reasonCache = new Map();
 const mockPr={number:42,url:'https://github.com/example/storefront/pull/42',title:'Storefront review preview'};
-const mockPrDrafts=new Set();
+const mockPrDrafts=new Map();
+const mockCommentUrl=`${mockPr.url}#issuecomment-1`;
+let mockPublishedParts;
 const cacheKey = ({root,scope}) => JSON.stringify([root,scope]);
 const sampleReasons = { decisions: demoReasons.decisions.map(decision=>({
   ...decision,
@@ -113,15 +115,25 @@ const server = createServer(async (req, res) => {
           const chart=await flowCache.read(reviewRoot,input.scope,head),reasons=reasonCache.get(cacheKey(input));
           const flow=chart?.snapshotId===input.snapshotId?chart.document:null;
           const rationale=reasons?.snapshotId===input.snapshotId?reasons.document:null;
-          if(!flow&&!rationale)throw Error('当前差异还没有可同步的评审材料。');
-          const draftId=randomUUID();
           const parts=pullRequestMaterials({pr:{...mockPr,headRefOid:head},flow,reasons:rationale,locale:input.locale});
-          mockPrDrafts.add(draftId);
-          res.end(JSON.stringify({content:[],structuredContent:{draftId,pr:mockPr,parts}}));return;
+          const syncState=!parts.length?'unavailable':!mockPublishedParts?'new'
+            :JSON.stringify(parts)===JSON.stringify(mockPublishedParts)?'synced':'update';
+          const matching={syncState,...(syncState==='synced'?{url:mockCommentUrl}:{})};
+          if(input.statusOnly){res.end(JSON.stringify({content:[],structuredContent:matching}));return;}
+          if(!parts.length)throw Error('当前差异还没有可同步的评审材料。');
+          const preview={pr:mockPr,parts,...matching};
+          if(syncState!=='synced'){
+            preview.draftId=randomUUID();
+            mockPrDrafts.set(preview.draftId,parts);
+          }
+          res.end(JSON.stringify({content:[],structuredContent:preview}));return;
         }
         if(input.tool==='publish_pr_materials'){
-          if(!mockPrDrafts.delete(input.draftId))throw Error('同步预览已过期，请重新打开。');
-          res.end(JSON.stringify({content:[],structuredContent:{url:`${mockPr.url}#issuecomment-1`}}));return;
+          const parts=mockPrDrafts.get(input.draftId);
+          if(!parts)throw Error('同步预览已过期，请重新打开。');
+          mockPrDrafts.delete(input.draftId);
+          mockPublishedParts=parts;
+          res.end(JSON.stringify({content:[],structuredContent:{url:mockCommentUrl}}));return;
         }
         if(input.tool==='get_cached_reasons'){
           const entry=reasonCache.get(cacheKey(input)),stale=Boolean(entry&&entry.snapshotId!==input.snapshotId);

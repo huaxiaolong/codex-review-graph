@@ -76,6 +76,7 @@ function hidePullRequest() {
   button.hidden=true;
   $('sync-pr').hidden=true;
   delete button.dataset.url;
+  prSync.reset();
 }
 async function findPullRequest({root,scope}) {
   hidePullRequest();
@@ -91,6 +92,7 @@ async function findPullRequest({root,scope}) {
     $('open-pr-number').textContent=`#${pr.number}`;
     button.hidden=false;
     $('sync-pr').hidden=false;
+    prSync.refresh();
   } catch { /* PR lookup is optional for local reviews. */ }
 }
 $('open-pr').onclick=async ()=>{
@@ -102,7 +104,7 @@ $('open-pr').onclick=async ()=>{
   } catch { /* The host may decline external links. */ }
   if ($('open-pr').dataset.url===url) $('status').textContent=t(`无法打开 PR。链接为 ${url}`);
 };
-bindPrSync(app,()=>{
+const prSync=bindPrSync(app,()=>{
   const prUrl=$('open-pr').dataset.url;
   if(prUrl&&graph)return {root:graph.root,scope:graph.scope,snapshotId:graph.snapshotId,prUrl};
 });
@@ -156,7 +158,11 @@ const flowView=createFlowView({
     rationaleView.set(result,{message,prompt,raw:document?JSON.stringify(document,null,2):''});
     if(result)review.setReasons(result.entries,open);
   },
-  onGeneration:state=>{generationState=state;updateGeneration();},
+  onGeneration:state=>{
+    const finished=generationState.busy&&!state.busy;
+    generationState=state;updateGeneration();
+    if(finished)prSync.refresh();
+  },
 });
 const features = ['relationship-tab','flow-tab','rationale-tab'];
 function showFeature(id) {
@@ -536,9 +542,9 @@ app.ontoolresult = result => {
     else render(result.structuredContent);
   } finally { setLoading('host'); }
 };
-app.onhostcontextchanged = context => { if(context.locale){setLocale(context.locale);localizeDOM();syncProjects();syncPicker();review.refresh();showReview(reviewVisible);} if (context.theme) document.documentElement.dataset.theme = context.theme; flowView.refresh(); rationaleView.refresh(); updateGeneration(); };
+app.onhostcontextchanged = context => { if(context.locale){setLocale(context.locale);localizeDOM();syncProjects();syncPicker();review.refresh();showReview(reviewVisible);prSync.paint();prSync.refresh();} if (context.theme) document.documentElement.dataset.theme = context.theme; flowView.refresh(); rationaleView.refresh(); updateGeneration(); };
 app.connect().then(async () => {
-  setLocale(app.getHostContext()?.locale||navigator.language);localizeDOM();syncProjects();syncPicker();review.refresh();showReview(reviewVisible);
+  setLocale(app.getHostContext()?.locale||navigator.language);localizeDOM();syncProjects();syncPicker();review.refresh();showReview(reviewVisible);prSync.paint();
   const theme=app.getHostContext()?.theme; if(theme)document.documentElement.dataset.theme=theme;
   setLoading('connect');
   flowView.refresh();

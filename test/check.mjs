@@ -230,27 +230,38 @@ if(verb==='pr'&&command==='view'&&flag==='--json'){
     const call=(name,arguments_)=>restarted.callTool({name,arguments:arguments_});
     const scope='branch:main',snapshot=await buildGraph({root,scope});
     const target={root,scope,snapshotId:snapshot.snapshotId,prUrl:pr.url,locale:'en'};
+    const remoteState=async()=> (await call('prepare_pr_materials',{...target,statusOnly:true})).structuredContent;
+    assert.deepEqual(await remoteState(),{syncState:'unavailable'});
     assert.equal((await call('prepare_pr_materials',target)).isError,true);
     const generation=await call('prepare_flow',{root,scope,mode:'both',instruction:'Generate the flow.'});
     const id=generation.structuredContent.requestId;
     assert.equal((await call('submit_flow',{requestId:id,document:restored.structuredContent.entry.document})).structuredContent.accepted,true);
     assert.equal((await call('submit_reasons',{requestId:id,document:reason.structuredContent.entry.document})).structuredContent.accepted,true);
+    assert.deepEqual(await remoteState(),{syncState:'new'});
     const draft=(await call('prepare_pr_materials',target)).structuredContent;
+    assert.equal(draft.syncState,'new');
     assert.match(draft.parts.join('\n'),/\x60\x60\x60mermaid[\s\S]*Why this changed/);
     assert.deepEqual(JSON.parse(await readFile(commentsPath,'utf8')),originalComments);
     await writeFile(prResponse,JSON.stringify({...pr,headRefOid:base}));
+    assert.deepEqual(await remoteState(),{syncState:'unavailable'});
     assert.equal((await call('publish_pr_materials',{draftId:draft.draftId})).isError,true);
     assert.deepEqual(JSON.parse(await readFile(commentsPath,'utf8')),originalComments);
     await writeFile(prResponse,JSON.stringify(pr));
     const sync=async()=>{
       const preview=await call('prepare_pr_materials',target);
+      if(preview.structuredContent.syncState==='synced'){
+        assert.equal(preview.structuredContent.draftId,undefined);
+        return {structuredContent:{url:preview.structuredContent.url}};
+      }
       return call('publish_pr_materials',{draftId:preview.structuredContent.draftId});
     };
     const posted=await sync();
     assert.match(posted.structuredContent.url,/\#issuecomment-102$/);
+    assert.deepEqual(await remoteState(),{syncState:'synced',url:posted.structuredContent.url});
     const next=await call('prepare_flow',{root,scope,mode:'reasons'});
     const updated={decisions:[{...reason.structuredContent.entry.document.decisions[0],title:'Revised rationale'}]};
     assert.equal((await call('submit_reasons',{requestId:next.structuredContent.requestId,document:updated})).structuredContent.accepted,true);
+    assert.deepEqual(await remoteState(),{syncState:'update'});
     assert.deepEqual((await sync()).structuredContent,posted.structuredContent);
     const comments=JSON.parse(await readFile(commentsPath,'utf8'));
     assert.deepEqual(comments.slice(0,2),originalComments);
@@ -262,12 +273,15 @@ if(verb==='pr'&&command==='view'&&flag==='--json'){
     };
     await setReasons(document);
     assert.deepEqual((await sync()).structuredContent,posted.structuredContent);
+    assert.deepEqual(await remoteState(),{syncState:'synced',url:posted.structuredContent.url});
     const splitComments=JSON.parse(await readFile(commentsPath,'utf8'));
     assert.ok(splitComments.length>3);
     assert.deepEqual((await sync()).structuredContent,posted.structuredContent);
     assert.deepEqual(JSON.parse(await readFile(commentsPath,'utf8')),splitComments);
     await setReasons(updated);
+    assert.deepEqual(await remoteState(),{syncState:'update'});
     assert.deepEqual((await sync()).structuredContent,posted.structuredContent);
+    assert.deepEqual(await remoteState(),{syncState:'synced',url:posted.structuredContent.url});
     const compactComments=JSON.parse(await readFile(commentsPath,'utf8'));
     assert.equal(compactComments.length,splitComments.length);
     assert.ok(compactComments.slice(3).every(comment=>comment.body.includes('superseded by the latest review materials')));

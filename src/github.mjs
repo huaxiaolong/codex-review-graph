@@ -26,7 +26,11 @@ export async function lookupPullRequest(root,{details=false}={}) {
   } catch {return null;}
 }
 
-export async function syncPullRequestComments(root,pr,parts,supersededLabel) {
+const managedBody=(index,content)=>`${marker}${index} -->\n${content}`;
+const commentLink=(pr,id)=>`${pr.url}#issuecomment-${id}`;
+const superseded=(label,url)=>`[${label}](${url})`;
+
+async function readManagedComments(root,pr) {
   const url=new URL(pr.url),[,owner,repo]=url.pathname.split('/');
   const api=`repos/${owner}/${repo}/issues`;
   const list=`${api}/${pr.number}/comments`;
@@ -40,11 +44,33 @@ export async function syncPullRequestComments(root,pr,parts,supersededLabel) {
     const index=Number(/^<!-- codex-review-graph:materials:(\d+) -->\n/.exec(comment.body)?.[1]);
     if(Number.isSafeInteger(index)&&Number.isSafeInteger(comment.id)&&!existing.has(index))existing.set(index,comment);
   }
+  return {api,list,call,existing};
+}
+
+function compareComments(pr,parts,supersededLabel,existing) {
+  if(!existing.size)return {syncState:'new'};
+  const first=existing.get(0);
+  if(!first)return {syncState:'update'};
+  const url=commentLink(pr,first.id);
+  const latest=parts.every((content,index)=>existing.get(index)?.body===managedBody(index,content));
+  const extras=[...existing].every(([index,comment])=>index<parts.length||comment.body===managedBody(index,superseded(supersededLabel,url)));
+  return latest&&extras?{syncState:'synced',url}:{syncState:'update'};
+}
+
+export async function pullRequestCommentState(root,pr,parts,supersededLabel) {
+  const {existing}=await readManagedComments(root,pr);
+  return compareComments(pr,parts,supersededLabel,existing);
+}
+
+export async function syncPullRequestComments(root,pr,parts,supersededLabel) {
+  const {api,list,call,existing}=await readManagedComments(root,pr);
+  const existingState=compareComments(pr,parts,supersededLabel,existing);
+  if(existingState.syncState==='synced')return existingState.url;
   const dir=await mkdtemp(join(tmpdir(),'review-graph-pr-'));
   try {
     const file=join(dir,'comment.json');
     async function update(index,content){
-      const body=`${marker}${index} -->\n${content}`,previous=existing.get(index);
+      const body=managedBody(index,content),previous=existing.get(index);
       if(previous?.body===body)return previous.id;
       await writeFile(file,JSON.stringify({body}),{mode:0o600});
       const id=await call(previous?`${api}/comments/${previous.id}`:list,
@@ -55,10 +81,10 @@ export async function syncPullRequestComments(root,pr,parts,supersededLabel) {
     let first;
     for(const [index,body] of parts.entries()){
       const id=await update(index,body);
-      first??=`${pr.url}#issuecomment-${id}`;
+      first??=commentLink(pr,id);
     }
     for(const index of existing.keys()){
-      if(index>=parts.length)await update(index,`[${supersededLabel}](${first})`);
+      if(index>=parts.length)await update(index,superseded(supersededLabel,first));
     }
     return first;
   } finally {await rm(dir,{recursive:true,force:true});}

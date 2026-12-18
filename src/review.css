@@ -213,6 +213,7 @@ footer p { font-size:11px }
 #open-pr-number { opacity:.8; font-variant-numeric:tabular-nums }
 #open-pr[hidden] { display:none }
 #sync-pr { flex-shrink:0 }
+#sync-pr[data-sync-state=synced] { color:var(--plus) }
 #sync-pr[hidden] { display:none }
 @media(max-width:480px){.review-toolbar{max-width:100%;flex-wrap:wrap;justify-content:flex-end}}
 #pr-sync-dialog {

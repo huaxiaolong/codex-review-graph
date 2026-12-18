@@ -14,7 +14,7 @@ import {homedir} from 'node:os';
 import {join} from 'node:path';
 import {editorCommand,launchEditor} from './editor-settings.mjs';
 import { buildGraph, currentPullRequest, pullRequestMergeBase, listTargets, resolveEditorFile, repositoryHead } from './graph.mjs';
-import { syncPullRequestComments } from './github.mjs';
+import { pullRequestCommentState, syncPullRequestComments } from './github.mjs';
 import { pullRequestMaterials } from './pr-materials.mjs';
 
 const getWorkspace=()=>workspaceInfo(
@@ -106,32 +106,46 @@ const samePatches=(a,b)=>Object.keys(a.patches).length===Object.keys(b.patches).
 const prError=(error,locale)=>({isError:true,content:[{type:'text',text:t(error.message,locale)}]});
 
 registerTool('prepare_pr_materials',{
-  title:'预览同步到 PR 的评审材料',description:'Prepare an exact-snapshot preview of generated materials for the associated GitHub PR.',
-  inputSchema:{root:z.string().min(1),scope:z.string(),snapshotId:z.string().regex(/^[0-9a-f]{64}$/),prUrl:z.string()},
+  title:'预览同步到 PR 的评审材料',description:'Check the sync state or prepare an exact-snapshot preview for the associated GitHub PR.',
+  inputSchema:{root:z.string().min(1),scope:z.string(),snapshotId:z.string().regex(/^[0-9a-f]{64}$/),prUrl:z.string(),statusOnly:z.boolean().default(false)},
   annotations:{readOnlyHint:true,destructiveHint:false,openWorldHint:true},_meta:{ui:{visibility:['app']}},
 },async input=>{try{
-  const [graph,pr]=await Promise.all([buildGraph(input),currentPullRequest(input.root,{details:true})]);
-  if(graph.snapshotId!==input.snapshotId)throw Error('当前差异已更新，请刷新后重新同步。');
+  const graph=input.statusOnly?null:await buildGraph(input);
+  if(graph&&graph.snapshotId!==input.snapshotId)throw Error('当前差异已更新，请刷新后重新同步。');
+  const {root,head:localHead}=await repositoryHead(graph?.root||input.root);
+  const [chart,reasons]=await Promise.all([flowCache.read(root,input.scope,localHead),rationaleCache.read(root,input.scope,input.snapshotId)]);
+  const flow=chart?.snapshotId===input.snapshotId?chart.document:null;
+  const rationale=reasons?.stale===false?reasons.document:null;
+  if(!flow&&!rationale){
+    if(input.statusOnly)return {content:[],structuredContent:{syncState:'unavailable'}};
+    throw Error('当前差异还没有可同步的评审材料。');
+  }
+  const pr=await currentPullRequest(root,{details:true});
   if(pr?.url!==input.prUrl||pr.state!=='OPEN')throw Error('当前分支的开放 PR 已变化，请刷新后重试。');
   const {baseRefOid:base,headRefOid:head}=pr,sha=/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/;
   if(!sha.test(base)||!sha.test(head))throw Error('无法确认 PR 的提交版本。');
-  const mergeBase=await pullRequestMergeBase(graph.root,base,head);
-  if(!mergeBase)throw Error('本地缺少 PR 的提交，请先拉取目标分支和 PR 分支。');
-  if(graph.mergeBase!==mergeBase||graph.revision!==head){
-    const comparison=await buildGraph({root:graph.root,scope:`branch:${base}`});
-    if(comparison.revision!==head||comparison.mergeBase!==mergeBase||!samePatches(graph,comparison)){
-      throw Error('当前差异与 PR 不一致。请选择与 PR 目标分支对应的对比分支，再生成评审材料。');
+  if(input.statusOnly&&localHead!==head)return {content:[],structuredContent:{syncState:'unavailable'}};
+  if(graph){
+    const mergeBase=await pullRequestMergeBase(root,base,head);
+    if(!mergeBase)throw Error('本地缺少 PR 的提交，请先拉取目标分支和 PR 分支。');
+    if(graph.mergeBase!==mergeBase||graph.revision!==head){
+      const comparison=await buildGraph({root,scope:`branch:${base}`});
+      if(comparison.revision!==head||comparison.mergeBase!==mergeBase||!samePatches(graph,comparison)){
+        throw Error('当前差异与 PR 不一致。请选择与 PR 目标分支对应的对比分支，再生成评审材料。');
+      }
     }
   }
-  const [chart,reasons]=await Promise.all([flowCache.read(graph.root,input.scope,head),rationaleCache.read(graph.root,input.scope,graph.snapshotId)]);
-  const flow=chart?.snapshotId===graph.snapshotId?chart.document:null;
-  const rationale=reasons?.stale===false?reasons.document:null;
-  if(!flow&&!rationale)throw Error('当前差异还没有可同步的评审材料。');
   const parts=pullRequestMaterials({pr,flow,reasons:rationale,locale:input.locale});
+  let commentState;
+  try{commentState=await pullRequestCommentState(root,pr,parts,t('此分段已并入最新评审材料',input.locale));}
+  catch{throw Error('无法读取 PR 同步状态。请检查 gh 的登录状态和仓库权限。');}
+  if(input.statusOnly)return {content:[],structuredContent:commentState};
+  const preview={pr:{number:pr.number,title:pr.title,url:pr.url},parts,...commentState};
+  if(commentState.syncState==='synced')return {content:[],structuredContent:preview};
   while(prDrafts.size>=8)prDrafts.delete(prDrafts.keys().next().value);
   const draftId=randomUUID();
-  prDrafts.set(draftId,{root:graph.root,pr,parts,created:Date.now()});
-  return {content:[],structuredContent:{draftId,pr:{number:pr.number,title:pr.title,url:pr.url},parts}};
+  prDrafts.set(draftId,{root,pr,parts,created:Date.now()});
+  return {content:[],structuredContent:{draftId,...preview}};
 }catch(error){return prError(error,input.locale);}});
 
 registerTool('publish_pr_materials',{
