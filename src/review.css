@@ -116,7 +116,9 @@ footer p { font-size:11px }
 .current>.file-header .file-title { color:var(--blue) }
 .file-controls .review-icon { width:26px; height:28px }
 .file-controls .review-icon svg { width:15px; height:15px }
-.file-controls [aria-pressed=true] { color:var(--plus); background:var(--added) }
+.file-reviewed, .file-reviewed input { cursor:pointer }
+.file-reviewed input { width:14px; height:14px; margin:0; accent-color:var(--blue) }
+.file-reviewed input:focus-visible { outline-offset:2px }
 .file-body { margin:0 0 12px; font:12px/1.85 var(--mono); border-radius:0 }
 .line-number { font-size:11px; background:color-mix(in srgb,var(--muted) 5%,transparent) }
 .add { background:var(--added) }

@@ -256,8 +256,20 @@ export function createReview({onSelect,onStatus,onOpenEditor,onOpenRationale}) {
       title.append(element('span','',path.slice(slash+1)));title.title=path;
       toggle.append(icon(collapsed.has(path)?'right':'down','file-chevron'),title);
       const actions=element('div','file-controls');
-      const viewed=button(t(`标记${t(reviewed.has(path)?'未审阅':'已审阅')} ${path}`),'eye',()=>{reviewed.has(path)?reviewed.delete(path):reviewed.add(path);renderDiff();renderTree();});
-      viewed.setAttribute('aria-pressed',String(reviewed.has(path)));
+      const viewed=element('label','review-icon file-reviewed');
+      const checkbox=element('input');
+      checkbox.type='checkbox';
+      checkbox.checked=reviewed.has(path);
+      const reviewLabel=t(`标记${t('已审阅')} ${path}`);
+      checkbox.setAttribute('aria-label',reviewLabel);
+      viewed.title=checkbox.checked?t(`标记${t('未审阅')} ${path}`):reviewLabel;
+      checkbox.onchange=()=>{
+        const focused=document.activeElement===checkbox;
+        checkbox.checked?reviewed.add(path):reviewed.delete(path);
+        renderDiff();renderTree();
+        if(focused)cards.get(path)?.querySelector('.file-reviewed input').focus({preventScroll:true});
+      };
+      viewed.append(checkbox);
       const editor=button(t(`在编辑器中打开文件 ${path}`),'code',async()=>{
         editor.disabled=true;status(t('正在打开编辑器…'));
         try {const editorName=await onOpenEditor({root:graph.root,path});status(t(`已请求使用 ${editorName} 打开文件。`));}
@@ -266,7 +278,7 @@ export function createReview({onSelect,onStatus,onOpenEditor,onOpenRationale}) {
       const more=button(t(`文件操作 ${path}`),'more',()=>showActions(path,more));more.setAttribute('aria-haspopup','menu');
       actions.append(fileStats(path),viewed,editor,more);
       header.append(toggle,actions);
-      header.onclick=event=>{if(!event.target.closest('button'))toggleFile(path);};
+      header.onclick=event=>{if(!event.target.closest('button,.file-reviewed'))toggleFile(path);};
       card.append(header);
       if (!collapsed.has(path)) { const body=element('div','file-body'); renderBody(body,path); card.append(body); }
       container.append(card); cards.set(path,card);
