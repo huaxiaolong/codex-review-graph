@@ -9,6 +9,7 @@ import manifest from '../.codex-plugin/plugin.json' with {type:'json'};
 import { indexRationales } from './rationale-document.mjs';
 import { createRationaleView } from './rationale-view.mjs';
 import { bindPrSync } from './pr-sync-view.mjs';
+import { revealInPane } from './pane-scroll.mjs';
 
 setLocale(navigator.language);localizeDOM();
 const app = new App({ name: manifest.name, version: manifest.version });
@@ -173,7 +174,10 @@ function showFeature(id) {
     tab.tabIndex=selected?0:-1;
     $(tab.getAttribute('aria-controls')).hidden=!selected;
   }
-  if(id==='relationship-tab'&&graph?.nodes.length)drawGraph();
+  if(id==='relationship-tab'&&graph?.nodes.length){
+    drawGraph();
+    revealGraphSelection();
+  }
   if(id==='flow-tab')flowView.refresh();
 }
 for(const id of features)$(id).onclick=()=>showFeature(id);
@@ -274,10 +278,13 @@ $('back-graph').onclick = () => {
 };
 $('restore-graph').onclick = () => {
   closeGraphMenu();
+  restoreOverview();
+};
+function restoreOverview() {
   const overview = graphHistory[0];
   graphHistory.length = 0;
   restoreGraphLayout(overview);
-};
+}
 function restoreGraphLayout(view) {
   graphFocus = view.path;
   drawGraph();
@@ -369,6 +376,7 @@ function render(value, prepared=false) {
     width = $('viewport').clientWidth; height = 240; scale(1); return;
   }
   drawGraph();
+  revealGraphSelection();
   $('diff').scrollTop=0;
 }
 function drawGraph() {
@@ -435,10 +443,19 @@ function highlightGraph(path) {
     edge.setAttribute('marker-end',active ? 'url(#active-arrow)' : 'url(#arrow)');
   }
 }
+function revealGraphSelection() {
+  if ($('relationship-view').hidden) return;
+  const viewport = $('viewport');
+  let active = viewport.querySelector('.node[aria-current=true]');
+  if (!active && graphFocus) {
+    restoreOverview();
+    active = viewport.querySelector('.node[aria-current=true]');
+  }
+  revealInPane(viewport,active);
+}
 function selectGraphFile(path) {
   highlightGraph(path);
-  const active=$('canvas').querySelector('[aria-current=true]');
-  if (active && !graphFocus && !$('relationship-view').hidden) active.scrollIntoView({block:'nearest',inline:'nearest'});
+  revealGraphSelection();
   $('details').textContent = path ? t(`${path} · 变更文件内：引用 ${graph.edges.filter(e => e.from === path).length} 个文件 · 被 ${graph.edges.filter(e => e.to === path).length} 个文件引用`) : t('没有可显示的文件。');
 }
 function openReview(path) {
@@ -530,6 +547,7 @@ new ResizeObserver(([entry])=>{
   lastGraphWidth=entry.contentRect.width;
   if (changed && graph?.nodes.length && !$('relationship-view').hidden) drawGraph();
   else fitGraph();
+  revealGraphSelection();
 }).observe($('graph-pane'));
 app.ontoolinput = params => {
   if(!$('root').value&&typeof params.arguments?.root==='string')$('root').value=params.arguments.root;

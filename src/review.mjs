@@ -4,6 +4,7 @@ import { icon } from './icons.mjs';
 import { parsePatch } from './navigation.mjs';
 import { anchorScrollTop, isAnchorLine, foldContext, splitRows, snapshotLines, patchStats } from './review-model.mjs';
 import { explanation } from './rationale-view.mjs';
+import { revealInPane } from './pane-scroll.mjs';
 
 const $ = id=>document.getElementById(id);
 function element(tag,className,text) {
@@ -62,6 +63,21 @@ export function createReview({onSelect,onStatus,onOpenEditor,onOpenRationale}) {
     return el;
   }
   function visibleNodes() { return graph?.nodes || []; }
+  function setSelected(path) {
+    selected=path;
+    const parts=path.split('/');
+    for(let i=1;i<parts.length;i++)closedFolders.delete(parts.slice(0,i).join('/'));
+    $('diff-title').textContent=path;
+  }
+  function revealTreeSelection() {
+    const tree=$('file-tree');
+    revealInPane(tree,tree.querySelector('.file-entry[aria-current=true]'));
+  }
+  function syncSelection() {
+    renderTree();
+    revealTreeSelection();
+    onSelect(selected);
+  }
   function select(path,scroll=true,focus=null,reason=null) {
     if (!models.has(path)) return;
     const entries = reasons.get(path) || [];
@@ -69,15 +85,16 @@ export function createReview({onSelect,onStatus,onOpenEditor,onOpenRationale}) {
     else if (followExplanation) {
       openExplanation = findExplanation(entries,focus ? undefined : openExplanation?.key,focus);
     }
-    anchor=focus;selected=path; collapsed.delete(path);
-    const parts=path.split('/'); for(let i=1;i<parts.length;i++)closedFolders.delete(parts.slice(0,i).join('/'));
-    $('diff-title').textContent=path;
-    renderDiff(); renderTree(); toolbar(); onSelect(path);
+    anchor=focus;collapsed.delete(path);setSelected(path);
+    renderDiff();toolbar();syncSelection();
     if (scroll) $('diff').scrollTop=cards.get(path)?.offsetTop||0;
     if (scroll && openExplanation?.path===path) revealAnchor(path);
   }
   function renderTree() {
-    const tree=$('file-tree'); tree.replaceChildren();
+    const tree=$('file-tree');
+    const scrollTop=tree.scrollTop,focused=document.activeElement?.closest('.file-entry')?.dataset.path;
+    tree.replaceChildren();
+    let focusTarget;
     const query=$('file-filter').value.toLowerCase().trim();
     const root={children:new Map()};
     for (const node of visibleNodes().filter(node=>node.id.toLowerCase().includes(query))) {
@@ -98,6 +115,7 @@ export function createReview({onSelect,onStatus,onOpenEditor,onOpenRationale}) {
           const el=button(t(`查看差异 ${item.node.id}`),null,()=>select(item.node.id),'file-entry'); el.replaceChildren(element('span','file-label',name),fileStats(item.node.id));
           el.title=item.node.id; el.dataset.path=item.node.id;
           if (selected===item.node.id) el.setAttribute('aria-current','true');
+          if (focused===item.node.id) focusTarget=el;
           el.classList.toggle('is-reviewed',reviewed.has(item.node.id)); parent.append(el);
         } else {
           const details=element('details','file-directory'); details.open=!!query || !closedFolders.has(item.path);
@@ -109,6 +127,8 @@ export function createReview({onSelect,onStatus,onOpenEditor,onOpenRationale}) {
     }
     append(tree,root);
     if (!tree.childNodes.length) tree.append(element('p','review-empty',query?t('没有匹配文件。'):t('没有可显示的文件。')));
+    tree.scrollTop=scrollTop;
+    focusTarget?.focus({preventScroll:true});
   }
   function showActions(path,trigger) {
     actionPath=path; const menu=$('file-actions'); menu.showPopover();
@@ -226,7 +246,10 @@ export function createReview({onSelect,onStatus,onOpenEditor,onOpenRationale}) {
   }
   function toggleFile(path) {
     const focused=cards.get(path)?.querySelector('.file-toggle')===document.activeElement;
+    if(path!==selected)anchor=null;
+    setSelected(path);
     collapsed.has(path) ? collapsed.delete(path) : collapsed.add(path); renderDiff(); toolbar();
+    syncSelection();
     if(focused)cards.get(path)?.querySelector('.file-toggle').focus({preventScroll:true});
   }
   function renderDiff() {
@@ -290,8 +313,8 @@ export function createReview({onSelect,onStatus,onOpenEditor,onOpenRationale}) {
   $('wrap-toggle').onclick=()=>{wrap=!wrap;toolbar();};
   $('collapse-all').onclick=()=>{ if (collapsed.size) collapsed.clear(); else for(const node of graph?.nodes||[]) collapsed.add(node.id);renderDiff();toolbar();};
   $('view-toggle').onclick=()=>{mode=mode==='split'?'unified':'split';renderDiff();toolbar();};
-  $('files-toggle').onclick=()=>{showFiles=!showFiles;toolbar();};
-  $('file-filter').oninput=renderTree;
+  $('files-toggle').onclick=()=>{showFiles=!showFiles;toolbar();if(showFiles)revealTreeSelection();};
+  $('file-filter').oninput=()=>{renderTree();revealTreeSelection();};
   $('file-filter').onkeydown=event=>{if (event.key==='Enter') event.preventDefault();};
   $('file-copy-path').onclick=()=>{copy(actionPath);$('file-actions').hidePopover();};
   $('copy-close').onclick=()=>{$('copy-dialog').close();status('');};
@@ -332,7 +355,9 @@ export function createReview({onSelect,onStatus,onOpenEditor,onOpenRationale}) {
       for(const node of graph.nodes){const rows=parsePatch(graph.patches[node.id]?.text||'');models.set(node.id,{node,rows,stats:patchStats(rows)});}
       // ponytail: cap initial DOM work; large reviews switch files instead of virtualizing every card.
       large=graph.nodes.length>50 || [...models.values()].reduce((sum,item)=>sum+item.rows.length,0)>20000;
-      $('diff-title').textContent=selected||t('选择文件');refreshView();if(selected)onSelect(selected);
+      $('diff-title').textContent=selected||t('选择文件');
+      refreshView();
+      if(selected){revealTreeSelection();onSelect(selected);}
     },
   };
 }
